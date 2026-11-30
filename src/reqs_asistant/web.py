@@ -1,13 +1,17 @@
+from dataclasses import asdict
+
 from flask import Flask, render_template, request, jsonify
 from reqs_asistant.ai.engine import OllamaEngine
 from reqs_asistant.core.elicitation import RequirementElicitationModule
+from reqs_asistant.core.sandbox_manager import SandboxManager
 from reqs_asistant.config import Settings
+from reqs_asistant.errors import ReqsAsistantError
 from reqs_asistant.persistence.database import connect
 from reqs_asistant.persistence.repository import RequirementRepository
 from reqs_asistant.persistence.traceability import TraceabilityMatrix
-import os
 
 app = Flask(__name__, template_folder='templates')
+MAX_PREVIEW_BYTES = 200_000
 
 # Inicialización de componentes (Globales para la demo)
 settings = Settings.from_env()
@@ -17,35 +21,62 @@ matrix = TraceabilityMatrix(conn, repository)
 engine = OllamaEngine(
     settings.ai_model, settings.ai_base_url, settings.ai_timeout
 )
-module = RequirementElicitationModule(engine, repository, matrix)
+sandbox = SandboxManager()
+module = RequirementElicitationModule(engine, repository, matrix, sandbox)
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('chat.html')
+
+
+def _sandbox_files():
+    """Map relative name -> path for every file that really lives inside the sandbox."""
+    root = sandbox.base_dir.resolve()
+    return {
+        path.relative_to(root).as_posix(): path
+        for path in sorted(root.rglob('*'))
+        if path.is_file() and path.resolve().is_relative_to(root)
+    }
+
+
+@app.route('/api/files')
+def list_files():
+    files = [
+        {"name": name, "size": path.stat().st_size, "modified": path.stat().st_mtime}
+        for name, path in _sandbox_files().items()
+    ]
+    return jsonify({"files": files})
+
+
+@app.route('/api/files/<path:name>')
+def read_file(name):
+    # Only names found by listing the sandbox are served, so '..' cannot escape it.
+    path = _sandbox_files().get(name)
+    if path is None:
+        return jsonify({"error": "File not found"}), 404
+    with path.open('rb') as handle:
+        content = handle.read(MAX_PREVIEW_BYTES + 1)
+    return jsonify({
+        "name": name,
+        "content": content[:MAX_PREVIEW_BYTES].decode('utf-8', 'replace'),
+        "truncated": len(content) > MAX_PREVIEW_BYTES,
+    })
 
 @app.route('/chat', methods=['POST'])
 def chat():
-    data = request.json
-    print(f"--- [WEB] Received data: {data}")
-    prompt = data.get('message')
+    data = request.get_json(silent=True) or {}
+    prompt = str(data.get('message') or '').strip()
     if not prompt:
-        print("--- [WEB] Error: No prompt received")
         return jsonify({"error": "No message provided"}), 400
-  
+
     try:
-        print(f"--- [WEB] Starting elicit process for: {prompt}")
         requirements = module.elicit(prompt, level="HLR")
-        print(f"--- [WEB] Elicitation finished. Requirements found: {len(requirements) if requirements else 0}")
-        
-        response_text = "I have identified the following requirements:\n\n"
-        if requirements:
-            req_list = [f"- **{req.id}**: {req.title}\n  {req.text}" for req in requirements]
-            response_text += "\n".join(req_list)
-        else:
-            response_text += "I couldn't identify any specific requirements. Could you provide more details?"
-        
-        print(f"--- [WEB] Returning response: {response_text}")
-        return jsonify({"response": response_text})
+        return jsonify({
+            "response": f"I have identified {len(requirements)} requirement(s):",
+            "requirements": [asdict(req) for req in requirements],
+        })
+    except ReqsAsistantError as e:
+        return jsonify({"error": str(e)}), 502
     except Exception as e:
         print(f"--- [WEB] CRITICAL ERROR: {str(e)}")
         import traceback

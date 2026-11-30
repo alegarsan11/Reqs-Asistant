@@ -74,3 +74,22 @@ def test_data_survives_reconnection(tmp_path):
         assert RequirementRepository(conn).get("HLR-001").title == "Low altitude alert"
     finally:
         conn.close()
+
+
+def test_old_database_is_migrated(tmp_path):
+    old_path = tmp_path / "old.db"
+    old = connect(old_path)
+    for column in ("preconditions", "trigger", "postconditions", "acceptance_criteria",
+                   "priority", "verification_method"):
+        old.execute(f'ALTER TABLE requirements DROP COLUMN "{column}"')
+    old.close()
+
+    migrated = connect(old_path)
+    try:
+        repository = RequirementRepository(migrated)
+        repository.add(
+            Requirement(id="HLR-001", level=HLR, title="t", text="x", preconditions=("p",))
+        )
+        assert repository.get("HLR-001").preconditions == ("p",)
+    finally:
+        migrated.close()

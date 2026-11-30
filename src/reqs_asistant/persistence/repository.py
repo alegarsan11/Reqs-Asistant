@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from reqs_asistant.errors import RepositoryError
@@ -27,8 +28,10 @@ class RequirementRepository:
             with self._conn:
                 self._conn.execute(
                     "INSERT INTO requirements "
-                    "(id, level, title, text, rationale, parent_id, source, created_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(id, level, title, text, rationale, parent_id, source, created_at, "
+                    'preconditions, "trigger", postconditions, acceptance_criteria, '
+                    "priority, verification_method) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         requirement.id,
                         str(requirement.level),
@@ -38,6 +41,12 @@ class RequirementRepository:
                         requirement.parent_id,
                         requirement.source,
                         requirement.created_at,
+                        json.dumps(requirement.preconditions),
+                        requirement.trigger,
+                        json.dumps(requirement.postconditions),
+                        json.dumps(requirement.acceptance_criteria),
+                        requirement.priority,
+                        requirement.verification_method,
                     ),
                 )
         except sqlite3.IntegrityError as exc:
@@ -82,4 +91,10 @@ def _to_requirement(row: sqlite3.Row) -> Requirement:
         parent_id=row["parent_id"],
         source=row["source"],
         created_at=row["created_at"],
+        preconditions=tuple(json.loads(row["preconditions"])),
+        trigger=row["trigger"],
+        postconditions=tuple(json.loads(row["postconditions"])),
+        acceptance_criteria=tuple(json.loads(row["acceptance_criteria"])),
+        priority=row["priority"],
+        verification_method=row["verification_method"],
     )

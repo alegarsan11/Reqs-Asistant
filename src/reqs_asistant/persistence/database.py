@@ -43,6 +43,24 @@ CREATE TABLE IF NOT EXISTS test_results (
 
 MEMORY = ":memory:"
 
+# Columns added after the first schema; list values are stored as JSON text.
+_ADDED_COLUMNS = {
+    "preconditions": "TEXT NOT NULL DEFAULT '[]'",
+    "trigger": "TEXT NOT NULL DEFAULT ''",
+    "postconditions": "TEXT NOT NULL DEFAULT '[]'",
+    "acceptance_criteria": "TEXT NOT NULL DEFAULT '[]'",
+    "priority": "TEXT NOT NULL DEFAULT ''",
+    "verification_method": "TEXT NOT NULL DEFAULT ''",
+}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(requirements)")}
+    with conn:
+        for name, definition in _ADDED_COLUMNS.items():
+            if name not in existing:
+                conn.execute(f'ALTER TABLE requirements ADD COLUMN "{name}" {definition}')
+
 
 def connect(path: str | Path) -> sqlite3.Connection:
     """Open (and create if needed) the reqs-asistant database."""
@@ -52,4 +70,5 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn

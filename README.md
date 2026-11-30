@@ -101,9 +101,17 @@ reqs-asistant run              # or: reqs-asistant run HLR-001
 python -m reqs_asistant.web
 ```
 
+The web interface (http://127.0.0.1:8000) shows each elicited HLR as a card and includes a read-only
+viewer for the files in `sandbox/`.
+
+Each requirement has a statement and rationale plus, when the input supports them, preconditions,
+trigger, postconditions, acceptance criteria, priority and verification method. Existing databases
+are upgraded automatically.
+
 Generated files in `sandbox/`:
-- `requirements.md`: A markdown file containing all elicited requirements with their titles, text, and rationales.
-- `requirements.robot`: A Robot Framework suite containing the elicited requirements as test cases.
+- `requirements.md`: A markdown file containing all elicited requirements with every formatted field.
+- `requirements.robot`: A Robot Framework suite with one documented test case per requirement, marked
+  as skipped until implemented.
 
 - `features/HLR-001.feature`: Gherkin scenarios tagged `@HLR-001` and `@HLR-001-SC01`, ...
 - `robot/HLR-001.robot`: one test case per scenario, tagged with the requirement, scenario and test

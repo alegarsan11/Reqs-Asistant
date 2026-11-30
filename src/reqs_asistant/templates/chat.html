@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reqs-Asistant</title>
+    <style>
+        :root {
+            --bg: #0f172a; --panel: #1e293b; --card: #273449; --line: #334155;
+            --text: #e2e8f0; --muted: #94a3b8; --accent: #6366f1;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; height: 100vh; display: flex; flex-direction: column;
+            font-family: system-ui, sans-serif; background: var(--bg); color: var(--text);
+        }
+        header { padding: 14px 24px; border-bottom: 1px solid var(--line); }
+        header h1 { margin: 0; font-size: 1.2rem; }
+        header p { margin: 2px 0 0; color: var(--muted); font-size: .85rem; }
+        main {
+            flex: 1; min-height: 0; display: grid; gap: 16px; padding: 16px;
+            grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        }
+        section {
+            display: flex; flex-direction: column; min-height: 0; padding: 16px;
+            background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+        }
+        h2 { margin: 0; font-size: .95rem; }
+        .scroll { flex: 1; min-height: 0; overflow: auto; }
+        .msg { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--card); white-space: pre-wrap; }
+        .msg.user { margin-left: 20%; background: var(--accent); }
+        .msg.error { border: 1px solid #f87171; color: #fecaca; }
+        .req { margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; }
+        .req h3 { margin: 0 0 6px; font-size: .95rem; }
+        .req h4 { margin: 10px 0 2px; font-size: .75rem; text-transform: uppercase; color: var(--muted); }
+        .req p, .req ul { margin: 0; }
+        .req ul { padding-left: 18px; }
+        .badge { display: inline-block; margin: 0 6px 6px 0; padding: 2px 8px; border-radius: 99px; background: var(--card); font-size: .75rem; }
+        form { display: flex; gap: 8px; margin-top: 12px; }
+        textarea {
+            flex: 1; resize: none; padding: 10px; font: inherit; color: var(--text);
+            background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+        }
+        button {
+            padding: 8px 16px; font: inherit; color: var(--text); cursor: pointer;
+            background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+        }
+        button.primary, button.active { background: var(--accent); border-color: var(--accent); }
+        button:disabled { opacity: .5; cursor: wait; }
+        .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        #file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+        pre {
+            margin: 0; padding: 12px; white-space: pre-wrap; font-size: .8rem;
+            background: var(--bg); border-radius: 10px;
+        }
+        @media (max-width: 800px) {
+            body { height: auto; }
+            main { grid-template-columns: 1fr; }
+            section { height: 80vh; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🤖 Reqs-Asistant</h1>
+        <p>Requirements elicitation with a local AI model. Review every generated requirement.</p>
+    </header>
+
+    <main>
+        <section>
+            <div id="chat" class="scroll">
+                <div class="msg">Describe a stakeholder need and I will turn it into formatted requirements.</div>
+            </div>
+            <form id="form">
+                <textarea id="input" rows="3" placeholder="Enter to send, Shift+Enter for a new line"></textarea>
+                <button id="send" class="primary" type="submit">Send</button>
+            </form>
+        </section>
+
+        <section>
+            <div class="bar">
+                <h2>Sandbox files</h2>
+                <button id="refresh" type="button">Refresh</button>
+            </div>
+            <div id="file-list"></div>
+            <div class="scroll"><pre id="viewer">Select a file to preview it.</pre></div>
+        </section>
+    </main>
+
+    <script>
+        const $ = (id) => document.getElementById(id);
+        let selected = null;
+
+        // All content goes through textContent: AI answers and files are never parsed as HTML.
+        function el(tag, text, className) {
+            const node = document.createElement(tag);
+            if (text) node.textContent = text;
+            if (className) node.className = className;
+            return node;
+        }
+
+        function show(node) {
+            $('chat').appendChild(node);
+            $('chat').scrollTop = $('chat').scrollHeight;
+            return node;
+        }
+
+        function requirementCard(req) {
+            const card = el('article', '', 'req');
+            card.appendChild(el('h3', `${req.id} · ${req.title}`));
+            for (const value of [req.level, req.priority && `Priority: ${req.priority}`,
+                                 req.verification_method && `Verify by: ${req.verification_method}`]) {
+                if (value) card.appendChild(el('span', value, 'badge'));
+            }
+            card.appendChild(el('p', req.text));
+            const sections = [
+                ['Preconditions', req.preconditions], ['Trigger', req.trigger],
+                ['Postconditions', req.postconditions],
+                ['Acceptance criteria', req.acceptance_criteria], ['Rationale', req.rationale],
+            ];
+            for (const [label, value] of sections) {
+                if (!value || !value.length) continue;
+                card.appendChild(el('h4', label));
+                if (Array.isArray(value)) {
+                    const list = el('ul');
+                    value.forEach((item) => list.appendChild(el('li', item)));
+                    card.appendChild(list);
+                } else {
+                    card.appendChild(el('p', value));
+                }
+            }
+            return card;
+        }
+
+        async function getJson(url, options) {
+            const response = await fetch(url, options);
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || `Server error: ${response.status}`);
+            return data;
+        }
+
+        async function openFile(name) {
+            selected = name;
+            document.querySelectorAll('#file-list button').forEach(
+                (button) => button.classList.toggle('active', button.dataset.name === name));
+            try {
+                const url = '/api/files/' + name.split('/').map(encodeURIComponent).join('/');
+                const data = await getJson(url);
+                $('viewer').textContent = data.content + (data.truncated ? '\n\n[truncated]' : '');
+            } catch (error) {
+                $('viewer').textContent = error.message;
+            }
+        }
+
+        async function loadFiles() {
+            try {
+                const { files } = await getJson('/api/files');
+                $('file-list').replaceChildren(...files.map((file) => {
+                    const button = el('button', `${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+                    button.type = 'button';
+                    button.dataset.name = file.name;
+                    button.onclick = () => openFile(file.name);
+                    return button;
+                }));
+                if (files.some((file) => file.name === selected)) openFile(selected);
+                else if (files.length) openFile(files[0].name);
+                else $('viewer').textContent = 'No files generated yet.';
+            } catch (error) {
+                $('viewer').textContent = error.message;
+            }
+        }
+
+        $('form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const message = $('input').value.trim();
+            if (!message || $('send').disabled) return;
+            show(el('div', message, 'msg user'));
+            $('input').value = '';
+            $('send').disabled = true;
+            const thinking = show(el('div', 'Thinking…', 'msg'));
+            try {
+                const data = await getJson('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message }),
+                });
+                show(el('div', data.response, 'msg'));
+                data.requirements.forEach((req) => show(requirementCard(req)));
+                await loadFiles();
+            } catch (error) {
+                show(el('div', `Error: ${error.message}`, 'msg error'));
+            } finally {
+                thinking.remove();
+                $('send').disabled = false;
+            }
+        });
+
+        $('input').addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                $('form').requestSubmit();
+            }
+        });
+        $('refresh').onclick = loadFiles;
+        loadFiles();
+    </script>
+</body>
+</html>

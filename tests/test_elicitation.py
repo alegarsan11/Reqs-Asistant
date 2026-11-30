@@ -1,6 +1,7 @@
 import pytest
 
 from reqs_asistant.core.elicitation import RequirementElicitationModule
+from reqs_asistant.core.sandbox_manager import SandboxManager
 from reqs_asistant.errors import ElicitationError
 from reqs_asistant.models import LinkType, RequirementLevel
 
@@ -70,3 +71,28 @@ def test_invalid_ai_answer_stores_nothing(make_engine, repository, matrix, respo
     with pytest.raises(ElicitationError):
         module.elicit("Some stakeholder need")
     assert repository.list_all() == []
+
+
+def test_elicit_keeps_formatted_fields(make_engine, repository, matrix, tmp_path):
+    response = {
+        "requirements": [
+            {
+                "text": "The system shall raise an alert.",
+                "preconditions": ["The aircraft is  airborne", ""],
+                "trigger": "Altitude drops below 500 ft",
+                "postconditions": "The alert is active",
+                "priority": "High",
+            }
+        ]
+    }
+    sandbox = SandboxManager(tmp_path)
+    module = RequirementElicitationModule(make_engine(response), repository, matrix, sandbox)
+
+    module.elicit("Pilots need a warning.")
+
+    stored = repository.get("HLR-001")
+    assert stored.preconditions == ("The aircraft is airborne",)
+    assert stored.postconditions == ("The alert is active",)
+    assert stored.trigger == "Altitude drops below 500 ft"
+    assert stored.priority == "High"
+    assert stored.acceptance_criteria == ()

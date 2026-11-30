@@ -11,6 +11,9 @@ SYSTEM_REQUIREMENTS_ENGINEER = (
     "Write requirements that are atomic, unambiguous, verifiable and free of implementation "
     "details, in the form 'The <system> shall ...'. Never invent features that are not in the "
     "input; if information is missing, state the assumption in the rationale. "
+    "For each requirement give its preconditions, trigger, postconditions, measurable "
+    "acceptance criteria, priority (High, Medium or Low) and verification method (Test, "
+    "Analysis, Inspection or Review). Leave a field empty if the input does not support it. "
     "Answer only with JSON."
 )
 
@@ -23,7 +26,10 @@ SYSTEM_TEST_ENGINEER = (
 
 _REQUIREMENTS_SHAPE = (
     '{"requirements": [{"title": "<short title>", "text": "The system shall ...", '
-    '"rationale": "<reason and assumptions>"}]}'
+    '"rationale": "<reason and assumptions>", "preconditions": ["<condition>"], '
+    '"trigger": "<event>", "postconditions": ["<resulting state>"], '
+    '"acceptance_criteria": ["<measurable criterion>"], "priority": "High|Medium|Low", '
+    '"verification_method": "Test|Analysis|Inspection|Review"}]}'
 )
 
 _SCENARIOS_SHAPE = (

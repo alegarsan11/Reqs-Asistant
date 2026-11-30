@@ -44,6 +44,12 @@ class Requirement:
     parent_id: str | None = None
     source: str = ""
     created_at: str = field(default_factory=utc_now)
+    preconditions: tuple[str, ...] = ()
+    trigger: str = ""
+    postconditions: tuple[str, ...] = ()
+    acceptance_criteria: tuple[str, ...] = ()
+    priority: str = ""
+    verification_method: str = ""
 
 
 @dataclass(frozen=True)

@@ -21,11 +21,12 @@ class RequirementElicitationModule:
         engine: AIEngine,
         repository: RequirementRepository,
         matrix: TraceabilityMatrix,
+        sandbox: SandboxManager | None = None,
     ) -> None:
         self._engine = engine
         self._repository = repository
         self._matrix = matrix
-        self._sandbox = SandboxManager()
+        self._sandbox = sandbox or SandboxManager()
 
     def elicit(
         self,
@@ -77,13 +78,23 @@ class RequirementElicitationModule:
             created.append(requirement)
         
         if created:
-            self._sandbox.generate_files(created)
+            self._sandbox.generate_files(self._repository.list_all())
             
         return created
 
 
 
-def _parse_requirements(raw: str) -> list[dict[str, str]]:
+def _clean(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _clean_list(value: Any) -> tuple[str, ...]:
+    """Accept a list or a single string, as small models do not always respect the shape."""
+    items = value if isinstance(value, list) else [value]
+    return tuple(text for text in (_clean(item) for item in items) if text)
+
+
+def _parse_requirements(raw: str) -> list[dict[str, Any]]:
     try:
         data: Any = extract_json(raw)
     except ValueError as exc:
@@ -92,12 +103,24 @@ def _parse_requirements(raw: str) -> list[dict[str, str]]:
     if not isinstance(items, list) or not items:
         raise ElicitationError("The AI engine returned no requirements")
 
-    parsed: list[dict[str, str]] = []
+    parsed: list[dict[str, Any]] = []
     for number, item in enumerate(items, start=1):
         if not isinstance(item, dict) or not str(item.get("text") or "").strip():
             raise ElicitationError(f"Requirement #{number} in the AI answer has no 'text'")
         text = " ".join(str(item["text"]).split())
         title = " ".join(str(item.get("title") or "").split()) or text[:_TITLE_FALLBACK_LENGTH]
         rationale = " ".join(str(item.get("rationale") or "").split())
-        parsed.append({"title": title, "text": text, "rationale": rationale})
+        parsed.append(
+            {
+                "title": title,
+                "text": text,
+                "rationale": rationale,
+                "preconditions": _clean_list(item.get("preconditions")),
+                "trigger": _clean(item.get("trigger")),
+                "postconditions": _clean_list(item.get("postconditions")),
+                "acceptance_criteria": _clean_list(item.get("acceptance_criteria")),
+                "priority": _clean(item.get("priority")),
+                "verification_method": _clean(item.get("verification_method")),
+            }
+        )
     return parsed

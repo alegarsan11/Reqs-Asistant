@@ -55,6 +55,7 @@ def gherkin_prompt(requirement: Requirement) -> str:
         f"{requirement.id}: {requirement.text}\n\n"
         "Rules: every step starts with Given, When, Then, And or But; each scenario starts "
         "with Given or When and has at least one Then; include at least one normal-range and "
-        "one robustness scenario when applicable.\n"
+        "one robustness scenario when applicable. Ensure the steps clearly describe the "
+        "flow: Given (preconditions), When (action), Then (expected result).\n"
         f"Return JSON with exactly this shape: {_SCENARIOS_SHAPE}"
     )

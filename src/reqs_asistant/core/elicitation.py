@@ -10,6 +10,7 @@ from reqs_asistant.errors import ElicitationError
 from reqs_asistant.models import LinkType, Requirement, RequirementLevel
 from reqs_asistant.persistence.repository import RequirementRepository
 from reqs_asistant.persistence.traceability import TraceabilityMatrix
+from reqs_asistant.core.sandbox_manager import SandboxManager
 
 _TITLE_FALLBACK_LENGTH = 60
 
@@ -24,6 +25,7 @@ class RequirementElicitationModule:
         self._engine = engine
         self._repository = repository
         self._matrix = matrix
+        self._sandbox = SandboxManager()
 
     def elicit(
         self,
@@ -53,6 +55,7 @@ class RequirementElicitationModule:
         else:
             prompt = prompts.hlr_prompt(source_text)
 
+        # Connection to opencode (placeholder for future integration)
         raw = self._engine.generate(
             prompt, system=prompts.SYSTEM_REQUIREMENTS_ENGINEER, json_mode=True
         )
@@ -72,7 +75,12 @@ class RequirementElicitationModule:
             if parent is not None:
                 self._matrix.link(parent.id, requirement.id, LinkType.REFINES)
             created.append(requirement)
+        
+        if created:
+            self._sandbox.generate_files(created)
+            
         return created
+
 
 
 def _parse_requirements(raw: str) -> list[dict[str, str]]:

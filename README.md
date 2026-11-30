@@ -97,11 +97,13 @@ reqs-asistant generate HLR-001
 # 4. Implement the step keywords, then run the suites
 reqs-asistant run              # or: reqs-asistant run HLR-001
 
-# 6. Launch the web-based chatbot interface
-reqs-asistant web
+# 6. Launch the web-based chatbot interface (Flask)
+python -m reqs_asistant.web
 ```
 
-Generated files in `output/`:
+Generated files in `sandbox/`:
+- `requirements.md`: A markdown file containing all elicited requirements with their titles, text, and rationales.
+- `requirements.robot`: A Robot Framework suite containing the elicited requirements as test cases.
 
 - `features/HLR-001.feature`: Gherkin scenarios tagged `@HLR-001` and `@HLR-001-SC01`, ...
 - `robot/HLR-001.robot`: one test case per scenario, tagged with the requirement, scenario and test

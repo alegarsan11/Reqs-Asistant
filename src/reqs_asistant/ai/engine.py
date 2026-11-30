@@ -61,8 +61,13 @@ class OllamaEngine:
         except json.JSONDecodeError as exc:
             raise AIEngineError(f"Ollama returned a non-JSON body: {exc}") from exc
         if not isinstance(body, dict) or "response" not in body:
-            raise AIEngineError(f"Unexpected Ollama response: {body!r}")
-        return str(body["response"])
+            raise AIEngineError(f"Unexpected Ollama response structure: {body!r}")
+        
+        response_text = str(body["response"])
+        if not response_text.strip():
+            raise AIEngineError(f"Ollama returned an empty response for model {self.model!r}")
+            
+        return response_text
 
 
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)

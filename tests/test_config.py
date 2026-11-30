@@ -1,0 +1,17 @@
+from pathlib import Path
+
+from reqs_asistant.config import Settings
+
+
+def test_defaults_when_environment_is_empty():
+    assert Settings.from_env({}) == Settings()
+
+
+def test_environment_overrides_defaults():
+    settings = Settings.from_env(
+        {"REQS_AI_MODEL": "gemma4:27b", "REQS_AI_TIMEOUT": "10", "REQS_DB_PATH": "data/r.db"}
+    )
+    assert settings.ai_model == "gemma4:27b"
+    assert settings.ai_timeout == 10.0
+    assert settings.db_path == Path("data/r.db")
+    assert settings.ai_base_url == "http://localhost:11434"

@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# reqs-asistant runtime data
+reqs.db
+output/

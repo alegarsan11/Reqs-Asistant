@@ -1,5 +1,3 @@
-from robot.api import TestSuite
-
 from reqs_asistant.core.sandbox_manager import SandboxManager
 from reqs_asistant.models import Requirement, RequirementLevel
 
@@ -21,8 +19,4 @@ def test_generated_files_include_formatted_fields(tmp_path):
     assert "### Preconditions\n\n- The aircraft is airborne" in markdown
     assert "### Postconditions" not in markdown
 
-    suite = TestSuite.from_file_system(tmp_path / "requirements.robot")
-    [case] = suite.tests
-    assert case.name == "HLR-001 Alert"
-    assert "Precondition: The aircraft is airborne" in case.doc
-    assert [step.name for step in case.body] == ["Skip"]
+    assert not list(tmp_path.rglob("*.robot"))  # tests are only generated on request

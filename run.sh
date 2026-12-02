@@ -38,6 +38,8 @@ echo -e "${GREEN}¡Listo! Iniciando aplicación...${NC}"
 if [ "$1" == "test" ]; then
     echo "Ejecutando pruebas..."
     pytest -q
-else
+elif [ "$1" == "web" ] || [ -z "$1" ]; then
     python3 -m reqs_asistant web
+else
+    python3 -m reqs_asistant "$@"
 fi

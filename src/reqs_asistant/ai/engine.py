@@ -28,18 +28,7 @@ class OllamaEngine:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
-    def generate(self, prompt: str, *, system: str | None = None, json_mode: bool = False) -> str:
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "prompt": prompt,
-            "stream": False,
-            # Temperature 0: same input -> same output, needed for reproducible DO-178C evidence.
-            "options": {"temperature": 0},
-        }
-        if system:
-            payload["system"] = system
-        if json_mode:
-            payload["format"] = "json"
+    def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         request = urllib.request.Request(
             f"{self.base_url}/api/generate",
             data=json.dumps(payload).encode("utf-8"),
@@ -62,10 +51,63 @@ class OllamaEngine:
             raise AIEngineError(f"Ollama returned a non-JSON body: {exc}") from exc
         if not isinstance(body, dict) or "response" not in body:
             raise AIEngineError(f"Unexpected Ollama response structure: {body!r}")
+        return body
+
+    def _diagnose(self, prompt: str, system: str | None, body: dict[str, Any]) -> str:
+        """Explain an empty answer: what Ollama reports, plus what the model says is missing."""
+        if body.get("done_reason") == "length":
+            cause = "Se alcanzó el límite de tokens o de contexto antes de terminar la respuesta."
+        elif str(body.get("thinking") or "").strip():
+            cause = "El modelo razonó pero no escribió ninguna respuesta final."
+        else:
+            cause = "Los datos de Ollama no permiten determinar la causa."
+        facts = (
+            f"done_reason={body.get('done_reason', '?')}, "
+            f"tokens de entrada={body.get('prompt_eval_count', '?')}, "
+            f"tokens de salida={body.get('eval_count', '?')}"
+        )
+        question = (
+            "You returned an empty answer to the request below. Do not perform the request. "
+            "Explain briefly, in Spanish, what prevents you from answering it and what "
+            "information is missing.\n\n"
+            f"Instructions you had:\n{system or '(none)'}\n\n"
+            f"Request:\n{prompt}"
+        )
+        try:
+            answer = self._post(
+                {
+                    "model": self.model,
+                    "prompt": question,
+                    "stream": False,
+                    "think": False,
+                    "options": {"temperature": 0},
+                }
+            )
+            explanation = str(answer["response"]).strip() or "tampoco respondió."
+        except AIEngineError as exc:
+            explanation = f"no se pudo consultar ({exc})."
+        return f"{cause} [{facts}] Explicación del modelo (orientativa): {explanation}"
+
+    def generate(self, prompt: str, *, system: str | None = None, json_mode: bool = False) -> str:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "prompt": prompt,
+            "stream": False,
+            # Temperature 0: same input -> same output, needed for reproducible DO-178C evidence.
+            "options": {"temperature": 0},
+        }
+        if system:
+            payload["system"] = system
+        if json_mode:
+            payload["format"] = "json"
+        body = self._post(payload)
         
         response_text = str(body["response"])
         if not response_text.strip():
-            raise AIEngineError(f"Ollama returned an empty response for model {self.model!r}")
+            raise AIEngineError(
+                f"Ollama returned an empty response for model {self.model!r}. "
+                f"{self._diagnose(prompt, system, body)}"
+            )
             
         return response_text
 

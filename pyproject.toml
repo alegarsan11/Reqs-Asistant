@@ -12,11 +12,12 @@ license = "MIT"
 dependencies = [
     "robotframework>=7.0",
     "flask",
+    "pytest>=8",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8",
+
     "ruff>=0.5",
 ]
 

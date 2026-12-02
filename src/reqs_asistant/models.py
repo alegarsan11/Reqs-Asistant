@@ -65,9 +65,11 @@ class Feature:
     title: str
     description: str
     scenarios: tuple[Scenario, ...]
+    libraries: tuple[tuple[str, str], ...] = ()  # proposed (name, reason)
 
     def to_gherkin(self) -> str:
-        lines = [f"@{self.requirement_id}", f"Feature: {self.requirement_id} {self.title}"]
+        lines = [f"# Library: {name} - {reason}" for name, reason in self.libraries]
+        lines += [f"@{self.requirement_id}", f"Feature: {self.requirement_id} {self.title}"]
         if self.description:
             lines.append(f"  {self.description}")
         for scenario in self.scenarios:

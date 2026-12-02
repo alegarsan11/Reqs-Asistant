@@ -100,4 +100,42 @@ def test_regeneration_keeps_implemented_keywords(matrix, tmp_path):
     content = resource.read_text(encoding="utf-8")
     assert content.startswith(implemented)
     assert "Pending implementation: the altitude is sampled" not in content
-    assert content.splitlines().count("the altitude is 400 ft") == 1
+    assert content.splitlines().count("the altitude is ${value1:[-0-9.,]+} ft") == 1
+
+
+def test_repeated_values_become_variables(matrix, tmp_path):
+    steps = ("Given the altitude is 30,000 feet", 'When "AUTO" is selected')
+    feature = Feature(
+        "HLR-003",
+        "Hold",
+        "d",
+        (
+            Scenario("HLR-003-SC01", "A", (*steps, "Then the altitude is 30,000 feet")),
+            Scenario("HLR-003-SC02", "B", (*steps, "Then the altitude is 500 feet")),
+        ),
+    )
+    generator = RobotFrameworkGenerator(matrix, tmp_path)
+
+    suite = generator.generate(feature).read_text(encoding="utf-8")
+
+    assert "${FEET_VALUE}    30,000\n" in suite
+    assert "${TEXT_VALUE}    AUTO\n" in suite
+    assert "    Given the altitude is ${FEET_VALUE} feet\n" in suite
+    assert '    When "${TEXT_VALUE}" is selected\n' in suite
+    assert "    Then the altitude is 500 feet\n" in suite
+    resource = generator.resource_path("HLR-003").read_text(encoding="utf-8")
+    assert resource.splitlines().count("the altitude is ${value1:[-0-9.,]+} feet") == 1
+
+
+def test_existing_literal_keywords_keep_their_values(matrix, tmp_path):
+    generator = RobotFrameworkGenerator(matrix, tmp_path)
+    resource = generator.resource_path("HLR-001")
+    resource.write_text("*** Keywords ***\nthe altitude is 400 ft\n    No Operation\n", "utf-8")
+    scenario = Scenario(
+        "HLR-001-SC01", "A", ("Given the altitude is 400 ft", "Then the altitude is 400 ft")
+    )
+
+    suite = generator.generate(Feature("HLR-001", "t", "d", (scenario,)))
+
+    assert "*** Variables ***" not in suite.read_text(encoding="utf-8")
+

@@ -21,6 +21,10 @@ class GherkinGenerationError(ReqsAsistantError):
     """The AI answer does not contain valid Gherkin scenarios."""
 
 
+class ScaffoldError(ReqsAsistantError):
+    """A Python project could not be scaffolded."""
+
+
 class ExecutionError(ReqsAsistantError):
     """Robot Framework suites could not be executed."""
 

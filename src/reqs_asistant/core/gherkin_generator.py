@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,8 +11,11 @@ from reqs_asistant.ai.engine import AIEngine, extract_json
 from reqs_asistant.errors import GherkinGenerationError
 from reqs_asistant.models import ArtifactKind, Feature, LinkType, Requirement, Scenario
 from reqs_asistant.persistence.traceability import TraceabilityMatrix
+from reqs_asistant.core.libraries import parse_libraries
+from reqs_asistant.core.robot_generator import RobotFrameworkGenerator
 
 STEP_KEYWORDS = ("Given", "When", "Then", "And", "But")
+_LIBRARY_COMMENT = re.compile(r"#\s*Library:\s*(\S+)(?:\s+-\s*(.*))?")
 
 
 class GherkinGenerator:
@@ -29,13 +33,75 @@ class GherkinGenerator:
         path = self.feature_path(requirement.id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(feature.to_gherkin(), encoding="utf-8")
+        self._trace(feature, path)
+        return feature
 
-        # A regeneration replaces the previous scenarios of this requirement.
-        self._matrix.unlink_all(requirement.id, LinkType.VERIFIED_BY)
+    def load_or_generate(self, requirement: Requirement) -> Feature:
+        """Reuse the (possibly hand-reviewed) feature file; generate it only if missing."""
+        path = self.feature_path(requirement.id)
+        if not path.exists():
+            return self.generate(requirement)
+        feature = parse_feature(requirement, path.read_text(encoding="utf-8"))
+        self._trace(feature, path)
+        return feature
+
+    def _trace(self, feature: Feature, path: Path) -> None:
+        # The scenarios of the file replace the previous ones of this requirement.
+        self._matrix.unlink_all(feature.requirement_id, LinkType.VERIFIED_BY)
         for scenario in feature.scenarios:
             self._matrix.register_artifact(scenario.id, ArtifactKind.SCENARIO, str(path))
-            self._matrix.link(requirement.id, scenario.id, LinkType.VERIFIED_BY)
-        return feature
+            self._matrix.link(feature.requirement_id, scenario.id, LinkType.VERIFIED_BY)
+
+    def generate_tests(self, requirement: Requirement) -> Path:
+        """Generate Robot Framework test files from the Gherkin feature of the requirement."""
+        feature = self.load_or_generate(requirement)
+        robot = RobotFrameworkGenerator(self._matrix, self._output_dir / "robot")
+        path = robot.generate(feature)
+        return path
+
+
+def generate_feature(engine: AIEngine, requirement: Requirement) -> Feature:
+    """Ask the AI engine for the scenarios of ``requirement`` and validate them."""
+    raw = engine.generate(
+        prompts.gherkin_prompt(requirement),
+        system=prompts.SYSTEM_TEST_ENGINEER,
+        json_mode=True,
+    )
+    scenarios = tuple(parse_scenarios(requirement.id, raw))
+    libraries = parse_libraries(extract_json(raw))
+    return Feature(requirement.id, requirement.title, requirement.text, scenarios, libraries)
+
+
+def parse_feature(requirement: Requirement, text: str) -> Feature:
+    """Read back a feature file written by ``Feature.to_gherkin``."""
+    found: list[tuple[str, str, list[str]]] = []
+    tag = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("@"):
+            tag = line.split()[0][1:]
+        elif line.startswith("Scenario:"):
+            known = {scenario_id for scenario_id, _, _ in found}
+            if not tag.startswith(f"{requirement.id}-SC") or tag in known:
+                raise GherkinGenerationError(
+                    f"{requirement.id}: every scenario needs a unique @{requirement.id}-SCnn tag"
+                )
+            found.append((tag, line.removeprefix("Scenario:").strip(), []))
+            tag = ""
+        elif found:
+            found[-1][2].append(" ".join(line.split()))
+    if not found:
+        raise GherkinGenerationError(f"{requirement.id}: the feature file has no scenarios")
+    for _, name, steps in found:
+        _validate_steps(requirement.id, name, tuple(steps))
+    scenarios = tuple(Scenario(id=i, name=n, steps=tuple(s)) for i, n, s in found)
+    comments = (_LIBRARY_COMMENT.fullmatch(line.strip()) for line in text.splitlines())
+    libraries = parse_libraries(
+        {"libraries": [{"name": m[1], "reason": m[2]} for m in comments if m]}
+    )
+    return Feature(requirement.id, requirement.title, requirement.text, scenarios, libraries)
 
 
 def parse_scenarios(requirement_id: str, raw: str) -> list[Scenario]:

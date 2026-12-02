@@ -51,6 +51,30 @@ def test_ollama_engine_sends_a_deterministic_request(monkeypatch):
     assert captured["timeout"] == 5
 
 
+@pytest.mark.parametrize(
+    ("explanation", "expected"),
+    [("Falta el nombre del sistema.", "Falta el nombre del sistema."), ("", "tampoco respondió")],
+)
+def test_ollama_engine_explains_empty_responses(monkeypatch, explanation, expected):
+    answers = [{"response": "", "done_reason": "length"}, {"response": explanation}]
+    payloads = []
+
+    def fake_urlopen(request, timeout):
+        payloads.append(json.loads(request.data))
+        return io.BytesIO(json.dumps(answers[len(payloads) - 1]).encode("utf-8"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(AIEngineError) as error:
+        OllamaEngine(model="gemma4:12b").generate("hello", json_mode=True)
+
+    assert "empty response" in str(error.value)
+    assert "done_reason=length" in str(error.value)
+    assert expected in str(error.value)
+    assert len(payloads) == 2
+    assert "format" not in payloads[1]
+    assert "hello" in payloads[1]["prompt"]
+
+
 def test_ollama_engine_wraps_connection_errors(monkeypatch):
     def refuse(request, timeout):
         raise urllib.error.URLError("connection refused")

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import importlib
 import io
-from collections.abc import Sequence
+import sys
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 from robot import run as run_robot
@@ -33,6 +36,27 @@ class _ResultCollector(ResultVisitor):
             )
 
 
+@contextmanager
+def _import_path(path: Path | None) -> Iterator[None]:
+    """Make the libraries under ``path`` importable while the suites run."""
+    if path is None:
+        yield
+        return
+    root = Path(path).resolve()
+    before = set(sys.modules)
+    sys.path.insert(0, str(root))
+    importlib.invalidate_caches()
+    try:
+        yield
+    finally:
+        sys.path.remove(str(root))
+        # Forget the project modules so the next run reads the current code.
+        for name in set(sys.modules) - before:
+            file = getattr(sys.modules.get(name), "__file__", None)
+            if file and Path(file).resolve().is_relative_to(root):
+                del sys.modules[name]
+
+
 class TestExecutionEngine:
     __test__ = False  # not a pytest test class
 
@@ -40,7 +64,9 @@ class TestExecutionEngine:
         self._matrix = matrix
         self._output_dir = Path(output_dir)
 
-    def run(self, robot_files: Sequence[Path]) -> list[ExecutionRecord]:
+    def run(
+        self, robot_files: Sequence[Path], pythonpath: Path | None = None
+    ) -> list[ExecutionRecord]:
         """Run the suites, keep output.xml/log.html/report.html as evidence, record results."""
         files = [Path(path) for path in robot_files]
         if not files:
@@ -51,13 +77,14 @@ class TestExecutionEngine:
 
         self._output_dir.mkdir(parents=True, exist_ok=True)
         console = io.StringIO()
-        rc = run_robot(
-            *(str(path) for path in files),
-            outputdir=str(self._output_dir),
-            output="output.xml",
-            stdout=console,
-            stderr=console,
-        )
+        with _import_path(pythonpath):
+            rc = run_robot(
+                *(str(path) for path in files),
+                outputdir=str(self._output_dir),
+                output="output.xml",
+                stdout=console,
+                stderr=console,
+            )
         if rc > _RC_MAX_FAILURES:
             raise ExecutionError(
                 f"Robot Framework could not run the suites (rc={rc}):\n{console.getvalue()}"

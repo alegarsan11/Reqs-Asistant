@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from reqs_asistant.ai import prompts
 from reqs_asistant.ai.engine import AIEngine, extract_json
+from reqs_asistant.core.gherkin_generator import GherkinGenerator
+from reqs_asistant.core.robot_request import parse_request
+from reqs_asistant.core.sandbox_manager import SandboxManager
 from reqs_asistant.errors import ElicitationError
 from reqs_asistant.models import LinkType, Requirement, RequirementLevel
 from reqs_asistant.persistence.repository import RequirementRepository
 from reqs_asistant.persistence.traceability import TraceabilityMatrix
-from reqs_asistant.core.sandbox_manager import SandboxManager
 
 _TITLE_FALLBACK_LENGTH = 60
+
+
+@dataclass(frozen=True)
+class ChatOutcome:
+    requirements: list[Requirement]
+    suites: tuple[Path, ...] = ()
 
 
 class RequirementElicitationModule:
@@ -27,6 +37,36 @@ class RequirementElicitationModule:
         self._repository = repository
         self._matrix = matrix
         self._sandbox = sandbox or SandboxManager()
+
+    def handle(self, message: str) -> ChatOutcome:
+        """Elicit requirements and, only if the message asks for them, generate their tests."""
+        request = parse_request(self._engine, message)
+        if not request.requested:
+            return ChatOutcome(self.elicit(message))
+        if request.need_text:
+            requirements = self.elicit(request.need_text)
+        else:
+            requirements = self._existing(request.ids)
+        return ChatOutcome(requirements, tuple(self.generate_tests(requirements)))
+
+    def generate_tests(self, requirements: list[Requirement]) -> list[Path]:
+        """Gherkin features and Robot Framework suites of ``requirements``, in the sandbox."""
+        generator = GherkinGenerator(self._engine, self._matrix, self._sandbox.base_dir)
+        return [generator.generate_tests(requirement) for requirement in requirements]
+
+    def _existing(self, ids: tuple[str, ...]) -> list[Requirement]:
+        if not ids:
+            requirements = self._repository.list_all()
+            if not requirements:
+                raise ElicitationError("There are no requirements yet: describe the need first")
+            return requirements
+        requirements = []
+        for requirement_id in ids:
+            requirement = self._repository.get(requirement_id)
+            if requirement is None:
+                raise ElicitationError(f"Unknown requirement {requirement_id}")
+            requirements.append(requirement)
+        return requirements
 
     def elicit(
         self,
@@ -61,7 +101,6 @@ class RequirementElicitationModule:
             prompt, system=prompts.SYSTEM_REQUIREMENTS_ENGINEER, json_mode=True
         )
         items = _parse_requirements(raw)
-
         created: list[Requirement] = []
         for item in items:
             requirement = self._repository.add(
@@ -76,7 +115,7 @@ class RequirementElicitationModule:
             if parent is not None:
                 self._matrix.link(parent.id, requirement.id, LinkType.REFINES)
             created.append(requirement)
-        
+
         if created:
             self._sandbox.generate_files(self._repository.list_all())
             

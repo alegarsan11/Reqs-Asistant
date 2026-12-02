@@ -70,9 +70,17 @@ def chat():
         return jsonify({"error": "No message provided"}), 400
 
     try:
-        requirements = module.elicit(prompt, level="HLR")
+        outcome = module.handle(prompt)
+        requirements = outcome.requirements
+        response = f"I have identified {len(requirements)} requirement(s):"
+        if outcome.suites:
+            names = [path.relative_to(sandbox.base_dir).as_posix() for path in outcome.suites]
+            response = (
+                f"Robot Framework tests generated: {', '.join(names)}\n"
+                "Gherkin features and proposed libraries (*.libs.md) are in the files list."
+            )
         return jsonify({
-            "response": f"I have identified {len(requirements)} requirement(s):",
+            "response": response,
             "requirements": [asdict(req) for req in requirements],
         })
     except ReqsAsistantError as e:

@@ -1,15 +1,18 @@
+import logging
 from dataclasses import asdict
 
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, jsonify, render_template, request
+
 from reqs_asistant.ai.engine import OllamaEngine
+from reqs_asistant.config import Settings
 from reqs_asistant.core.elicitation import RequirementElicitationModule
 from reqs_asistant.core.sandbox_manager import SandboxManager
-from reqs_asistant.config import Settings
 from reqs_asistant.errors import ReqsAsistantError
 from reqs_asistant.persistence.database import connect
 from reqs_asistant.persistence.repository import RequirementRepository
 from reqs_asistant.persistence.traceability import TraceabilityMatrix
 
+logger = logging.getLogger(__name__)
 app = Flask(__name__, template_folder='templates')
 MAX_PREVIEW_BYTES = 200_000
 
@@ -86,9 +89,7 @@ def chat():
     except ReqsAsistantError as e:
         return jsonify({"error": str(e)}), 502
     except Exception as e:
-        print(f"--- [WEB] CRITICAL ERROR: {str(e)}")
-        import traceback
-        traceback.print_exc()
+        logger.exception("--- [WEB] CRITICAL ERROR")
         return jsonify({"error": str(e)}), 500
  
 def run_web_app():

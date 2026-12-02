@@ -10,7 +10,7 @@ def test_shebang_is_the_first_line():
 
 def test_help_lists_the_commands():
     result = subprocess.run(
-        ["bash", str(SCRIPT), "help"], capture_output=True, text=True, timeout=30
+        ["bash", str(SCRIPT), "help"], check=False, capture_output=True, text=True, timeout=30
     )
 
     assert result.returncode == 0

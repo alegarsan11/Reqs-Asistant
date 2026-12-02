@@ -8,11 +8,11 @@ from typing import Any
 
 from reqs_asistant.ai import prompts
 from reqs_asistant.ai.engine import AIEngine, extract_json
+from reqs_asistant.core.libraries import parse_libraries
+from reqs_asistant.core.robot_generator import RobotFrameworkGenerator
 from reqs_asistant.errors import GherkinGenerationError
 from reqs_asistant.models import ArtifactKind, Feature, LinkType, Requirement, Scenario
 from reqs_asistant.persistence.traceability import TraceabilityMatrix
-from reqs_asistant.core.libraries import parse_libraries
-from reqs_asistant.core.robot_generator import RobotFrameworkGenerator
 
 STEP_KEYWORDS = ("Given", "When", "Then", "And", "But")
 _LIBRARY_COMMENT = re.compile(r"#\s*Library:\s*(\S+)(?:\s+-\s*(.*))?")

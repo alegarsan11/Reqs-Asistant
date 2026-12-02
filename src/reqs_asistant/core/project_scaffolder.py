@@ -253,8 +253,10 @@ def _render_readme(name: str, server: bool) -> str:
     lines += [
         "```",
         "",
-        f"Variables are declared in `{name}/config.py` and overridden with "
-        f"`{name.upper()}_<NAME>` environment variables.",
+        (
+            f"Variables are declared in `{name}/config.py` and overridden with "
+            f"`{name.upper()}_<NAME>` environment variables."
+        ),
     ]
     return "\n".join(lines) + "\n"
 

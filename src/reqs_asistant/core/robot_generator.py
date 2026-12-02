@@ -26,7 +26,12 @@ _CELL_SPLIT = re.compile(r"\s{2,}|\t")
 _LITERAL = re.compile(r'"[^"]+"|(?<![\w.,-])-?\d+(?:,\d{3})*(?:\.\d+)?(?!\w|[.,]\d)')
 _PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
 _CUSTOM_PATTERN = re.compile(r"(\$\{value\d+):[^}]*\}")
-_NOT_A_UNIT = frozenset("a an and are at by for in is of on or the then to when with within".split())
+_NOT_A_UNIT = frozenset(
+    [
+        "a", "an", "and", "are", "at", "by", "for", "in", "is",
+        "of", "on", "or", "the", "then", "to", "when", "with", "within",
+    ]
+)
 
 
 def sanitize(text: str) -> str:

@@ -43,5 +43,4 @@ class SandboxManager:
         md_path = self.base_dir / "requirements.md"
         with open(md_path, "w", encoding="utf-8") as f:
             f.write("# Requirements\n\n")
-            for req in requirements:
-                f.write(_markdown(req))
+            f.writelines(_markdown(req) for req in requirements)

@@ -1,6 +1,22 @@
 import pytest
 
 from reqs_asistant.cli import main
+from reqs_asistant.models import Requirement, RequirementLevel
+from reqs_asistant.persistence.database import connect
+from reqs_asistant.persistence.repository import RequirementRepository
+
+SCENARIOS = {
+    "scenarios": [
+        {
+            "name": "Alert",
+            "steps": [
+                "Given altitude is 400 ft",
+                "When altitude is sampled",
+                "Then an alert is raised",
+            ],
+        }
+    ]
+}
 
 
 @pytest.fixture(autouse=True)
@@ -9,53 +25,56 @@ def isolated_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("REQS_OUTPUT_DIR", str(tmp_path / "output"))
 
 
-def test_full_workflow(make_engine, tmp_path, capsys):
-    needs = tmp_path / "needs.txt"
-    needs.write_text("Pilots need a low altitude warning.", encoding="utf-8")
-    engine = make_engine(
-        {"requirements": [{"title": "Low altitude alert", "text": "The system shall alert below 500 ft."}]},
-        {
-            "scenarios": [
-                {
-                    "name": "Alert",
-                    "steps": ["Given altitude is 400 ft", "When altitude is sampled", "Then an alert is raised"],
-                }
-            ]
-        },
+@pytest.fixture
+def stored_requirement(tmp_path):
+    connection = connect(tmp_path / "reqs.db")
+    RequirementRepository(connection).add(
+        Requirement(
+            "HLR-001",
+            RequirementLevel.HLR,
+            "Low altitude alert",
+            "The system shall alert below 500 ft.",
+        )
     )
-
-    assert main(["elicit", str(needs)], engine=engine) == 0
-    assert main(["generate", "HLR-001"], engine=engine) == 0
-    assert (tmp_path / "output" / "features" / "HLR-001.feature").exists()
-    assert (tmp_path / "output" / "robot" / "HLR-001.robot").exists()
-    assert main(["run"]) == 0  # stubs are skipped, not failed
-    capsys.readouterr()
-
-    assert main(["trace", "--strict"]) == 1  # HLR-001 is still PENDING
-    out = capsys.readouterr().out
-    assert "| HLR-001 | HLR |" in out
-    assert "PENDING" in out
-    assert "1 HLR not verified" in out
+    connection.close()
 
 
-def test_scaffold_and_run_project(make_engine, tmp_path, capsys):
-    needs = tmp_path / "needs.txt"
-    needs.write_text("Pilots need a low altitude warning.", encoding="utf-8")
-    engine = make_engine(
-        {"requirements": [{"title": "Alert", "text": "The system shall alert below 500 ft."}]},
-        {"scenarios": [{"name": "Alert", "steps": ["Given altitude is 400 ft", "Then alert"]}]},
-    )
+def run_cli(monkeypatch, engine, *args):
+    monkeypatch.setattr("sys.argv", ["reqs-asistant", *args])
+    return main(engine=engine)
 
-    assert main(["elicit", str(needs)], engine=engine) == 0
-    assert main(["scaffold", "altimeter_cli", "HLR-001", "--server"], engine=engine) == 0
+
+def test_generates_tests_and_reuses_the_feature(
+    make_engine, stored_requirement, monkeypatch, tmp_path, capsys
+):
+    engine = make_engine(SCENARIOS)
+    features = tmp_path / "output" / "features"
+
+    assert run_cli(monkeypatch, engine, "--ids", "HLR-001") == 0
+    assert (features / "HLR-001.feature").exists()
+    suite = (features / "robot" / "HLR-001.robot").read_text(encoding="utf-8")
+    assert "HLR-001-SC01" in suite
+    assert "HLR-001: Robot Framework tests generated at" in capsys.readouterr().out
+
     # The second time the feature file is reused: the fake engine has no more answers.
-    assert main(["scaffold", "altimeter_cli", "HLR-001"], engine=engine) == 0
-    capsys.readouterr()
-
-    assert main(["run", "--project", "altimeter_cli"]) == 0
-    assert "TC-HLR-001-SC01\tSKIP" in capsys.readouterr().out
+    assert run_cli(monkeypatch, engine, "--ids", "HLR-001") == 0
+    assert len(engine.calls) == 1
 
 
-def test_unknown_requirement_is_reported(capsys):
-    assert main(["generate", "HLR-999"], engine=object()) == 2
+def test_unknown_requirement_stops_before_generating(
+    make_engine, stored_requirement, monkeypatch, tmp_path, capsys
+):
+    engine = make_engine()
+
+    assert run_cli(monkeypatch, engine, "--ids", "HLR-001", "HLR-999") == 2
     assert "Unknown requirement HLR-999" in capsys.readouterr().err
+    assert not engine.calls
+    assert not (tmp_path / "output" / "features").exists()
+
+
+def test_ids_are_required(make_engine, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as error:
+        run_cli(monkeypatch, make_engine())
+
+    assert error.value.code == 2
+    assert "--ids argument is required" in capsys.readouterr().err

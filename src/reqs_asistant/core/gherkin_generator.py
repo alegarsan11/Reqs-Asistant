@@ -49,7 +49,9 @@ class GherkinGenerator:
         # The scenarios of the file replace the previous ones of this requirement.
         self._matrix.unlink_all(feature.requirement_id, LinkType.VERIFIED_BY)
         for scenario in feature.scenarios:
-            self._matrix.register_artifact(scenario.id, ArtifactKind.SCENARIO, str(path))
+            self._matrix.register_artifact(
+                scenario.id, ArtifactKind.SCENARIO, str(path), scenario.name
+            )
             self._matrix.link(feature.requirement_id, scenario.id, LinkType.VERIFIED_BY)
 
     def generate_tests(self, requirement: Requirement) -> Path:

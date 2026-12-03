@@ -1,170 +1,197 @@
 # Reqs-Asistant
 
-Local AI environment (Gemma 4 served by [Ollama](https://ollama.com)) for DO-178C requirements
-elicitation, Gherkin / Robot Framework test generation and traceability.
+Entorno de AI local (Gemma 4 servido por [Ollama](https://ollama.com)) para elicitación de requisitos DO-178C, generación de pruebas Gherkin / Robot Framework y trazabilidad.
 
-## Requirements
+## Requisitos
 
-- Linux (`run.sh` targets Debian and Arch Linux)
-- Python 3.11 or newer, with `venv` support
-- Ollama, running locally or reachable over the network
-- The model, downloaded once: `ollama pull gemma4:12b`
+- Linux (`run.sh` apunta a Debian y Arch Linux)
+- Python 3.11 o superior, con soporte de `venv`
+- Ollama, ejecutándose localmente o reachable sobre red
+- El modelo, descargado una vez: `ollama pull gemma4:12b`
 
-## Quick start
+## Inicio rápido
 
 ```bash
-ollama serve          # in another terminal, if Ollama is not already running
-./run.sh setup        # creates venv/, installs the dependencies and checks the system
-./run.sh              # starts the web interface at http://127.0.0.1:8000
+ollama serve          # en otra terminal, si Ollama no está ya corriendo
+./run.sh setup        # crea venv/, instala las dependencias y comprueba el sistema
+./run.sh              # inicia la interfaz web en http://127.0.0.1:8000
 ```
 
-## `run.sh` commands
+## Comandos de `run.sh`
 
-| Command | What it does |
+| Comando | Qué hace |
 |---|---|
-| `./run.sh` or `./run.sh web` | Installs if needed and starts the web interface |
-| `./run.sh setup` | Creates `venv/`, (re)installs the dependencies and checks the system |
-| `./run.sh check` | Checks Python, `venv/`, dependencies, `.env`, Ollama and the model; installs nothing |
-| `./run.sh test` | Installs if needed and runs `pytest -q` |
-| `./run.sh --ids HLR-001` | Generates the tests of stored requirements from the command line |
-| `./run.sh help` | Shows the help |
+| `./run.sh` o `./run.sh web` | Instala si hace falta y arranca la interfaz web |
+| `./run.sh setup` | Crea `venv/`, (re)instala las dependencias y comprueba el sistema |
+| `./run.sh check` | Comprueba Python, `venv/`, dependencias, `.env`, Ollama y el modelo; no instala nada |
+| `./run.sh test` | Instala si hace falta y ejecuta `pytest -q` |
+| `./run.sh --ids HLR-001` | Genera las pruebas de requisitos guardados desde línea de comandos |
+| `./run.sh help` | Muestra la ayuda |
 
-Set `PYTHON` to choose the interpreter used to create `venv/`, e.g. `PYTHON=python3.12 ./run.sh setup`.
+Pon `PYTHON` para elegir el intérprete usado para crear `venv/`, p. ej. `PYTHON=python3.12 ./run.sh setup`.
 
-## Usage
+## Estructura del proyecto
 
-The sidebar gives access to **Chat**, **Validate requirement**, **KPIs**, **DO-178C** (questions
-about the standard) and **Files** (the generated sandbox files). The ☰ button hides or shows it.
+| Ámbito | Subdirectorio | Contenido |
+|---|---|---|
+| **Núcleo** | `src/reqs_asistant/core/` | Elicitación, validación (comprobaciones automáticas + IA), revisión de cumplimiento, Gherkin, Robot, KPIs, sandbox y asistente DO-178C |
+| **Norma** | `src/reqs_asistant/knowledge/do178c.md` | Resumen propio de DO-178C (estructura, objetivos del Anexo A, glosario) |
+| **Persistencia** | `src/reqs_asistant/persistence/` | SQLite: requisitos, trazabilidad, historial de validaciones |
+| **Chat** | `src/reqs_asistant/chat/templates/` | Interfaz web |
+| **Pruebas** | `tests/` | Pruebas unitarias e integración |
+| **Documentos locales** | `standards/` (ignorado por git) | Tu copia licenciada de la norma y guía pública de FAA/NASA |
 
-1. Start the web interface and describe a need in the chat. The requirements are stored.
-2. Ask for the tests in the chat, or run `./run.sh --ids HLR-001`.
-3. Implement the step keywords in the generated `.resource` files.
-4. Run the suites generated from the chat:
+### Navegación en la interfaz web
+
+El sidebar da acceso a:
+
+- **Chat**: Interactúa con el asistente, describe necesidades y genera requisitos.
+- **Validar requisito**: Evalúa un requisito contra los criterios DO-178C (no se guarda), con su requisito padre opcional y marca de derivado.
+- **Compliance**: Revisa todos los requisitos guardados y genera `compliance_report.md`/`.csv`; muestra los huecos de verificación frente a las tablas A-6/A-7.
+- **KPIs**: Muestra métricas de trazabilidad desde la base de datos local o Enterprise Architect.
+- **DO-178C**: Preguntas sobre el estándar; consulta local con contextos relevantes.
+- **Archivos**: Visualiza los archivos generados en el sandbox (requisitos, features, suites Robot).
+
+El botón ☰ oculta/muestra la barra lateral.
+
+1. Arranca la interfaz web y describe una necesidad en el chat. Los requisitos se guardan.
+2. Pide las pruebas en el chat, o ejecuta `./run.sh --ids HLR-001`.
+3. Implementa los paso keywords en los `.resource` generados.
+4. Ejecuta las suites generadas desde el chat:
 
 ```bash
 venv/bin/robot --outputdir output/results sandbox/robot
 ```
 
-## Configuration
+## Variables de entorno opcionales
 
-Optional environment variables. `run.sh` also loads them from a `.env` file in the project root.
+Variables de entorno opcionales. `run.sh` también las carga desde un archivo `.env` en el directorio raíz del proyecto.
 
-| Variable | Default | Meaning |
+| Variable | Predeterminado | Significado |
 |---|---|---|
-| `REQS_AI_MODEL` | `gemma4:12b` | Ollama model |
-| `REQS_AI_URL` | `http://localhost:11434` | Ollama address |
-| `REQS_AI_TIMEOUT` | `300` | Timeout of each AI call, in seconds |
-| `REQS_DB_PATH` | `reqs.db` | SQLite database of requirements and traceability |
-| `REQS_OUTPUT_DIR` | `output` | Output folder of the command line |
-| `REQS_EA_PATH` | (empty) | Enterprise Architect repository (`.qea` / `.qeax`) used by the KPIs |
-| `REQS_STANDARD_PATH` | `standards/do-178c.txt` | Your own text copy of DO-178C (optional) |
+| `REQS_AI_MODEL` | `gemma4:12b` | Modelo de Ollama |
+| `REQS_AI_URL` | `http://localhost:11434` | Dirección de Ollama |
+| `REQS_AI_TIMEOUT` | `300` | Tiempo máximo de cada llamada al AI, en segundos |
+| `REQS_DB_PATH` | `reqs.db` | Base de datos SQLite de requisitos y trazabilidad |
+| `REQS_OUTPUT_DIR` | `output` | Carpeta de salida del comando CLI |
+| `REQS_EA_PATH` | (vacío) | Repositorio Enterprise Architect (`.qea` / `.qeax`) usado por los KPIs |
+| `REQS_STANDARD_PATH` | `standards` | Fichero o carpeta con documentos de consulta (.txt, .md, .pdf), opcional |
 
-## Robot Framework tests on request
+## Generación de pruebas Robot Framework
 
-Requirements are saved to `sandbox/requirements.md`. Tests are generated only when you ask. The
-local model reads each chat message to detect that intent (Spanish, English or mixed), which adds
-one AI call per message. If its answer is not valid, an error is shown and nothing is stored.
-Examples of the expected behaviour:
+Los requisitos se guardan en `sandbox/requirements.md`. Las pruebas se generan solo cuando lo solicitas. El modelo local lee cada mensaje de la conversación para detectar la intención (español, inglés o mixto), lo que añade una llamada al AI por mensaje. Si la respuesta no es válida, aparece un error y no se guarda nada.
 
-| Chat message | Result |
+Ejemplos del comportamiento esperado:
+
+| Mensaje en el chat | Resultado |
 |---|---|
-| `Pilots need a low altitude warning.` | Requirements only |
-| `Pilots need a low altitude warning. Generate the tests.` | New requirements and their tests |
-| `Genera las pruebas robot para HLR-001` | Tests of that existing requirement |
-| `Hazme la prueba del requisito HLR-010 sobre autopilot system` | Tests of HLR-010; the text after the ID is not a new need |
-| `Genera las pruebas` | Tests of every stored requirement |
+| `Pilots need a low altitude warning.` | Solo requisitos nuevos |
+| `Pilots need a low altitude warning. Generate the tests.` | Requisitos nuevos y sus pruebas |
+| `Genera las pruebas robot para HLR-001` | Pruebas de ese requisito existente |
+| `Hazme la prueba del requisito HLR-010 sobre autopilot system` | Pruebas del requisito HLR-010; el texto después del ID no es una nueva necesidad |
+| `Genera las pruebas` | Pruebas de cada requisito guardado |
 
-For each requirement you get `sandbox/<REQ>.feature` (Given/When/Then),
-`sandbox/robot/<REQ>.robot`, `sandbox/robot/<REQ>.resource` (step stubs) and, when the context
-justifies it, `sandbox/robot/<REQ>.libs.md` with proposed libraries. An existing `.feature` file
-is reused; delete it to generate its scenarios again.
+Por cada requisito obtienes `sandbox/<REQ>.feature` (Given/When/Then),
+`sandbox/robot/<REQ>.robot`, `sandbox/robot/<REQ>.resource` (step stubs) y, cuando el contexto
+justifica, `sandbox/robot/<REQ>.libs.md` con bibliotecas propuestas. Un archivo `.feature` existente
+se reutiliza; bórralo para generar sus escenarios de nuevo.
 
-Scenarios are requested short (at most one `And`). Numbers and quoted texts repeated in the steps
-become `*** Variables ***` of the `.robot` suite, and new step stubs receive them as arguments.
-Keywords already written with a literal value in the `.resource` are kept, and their steps stay
-literal.
+Los escenarios son cortos (a lo sumo un `And`). Números y textos citados repetidos en los pasos
+se convierten en `*** Variables ***` de la suite `.robot`, y nuevos step stubs reciben esos argumentos.
+Las keywords ya escritas con un valor literal en el `.resource` se mantienen, y sus pasos siguen
+literales.
 
-From the command line: `./run.sh --ids HLR-001`, or `reqs-asistant --ids HLR-001` with `venv/`
-activated (output in `output/features/`). The requirements must already be stored.
+Desde línea de comandos: `./run.sh --ids HLR-001`, o `reqs-asistant --ids HLR-001` con `venv/`
+activada (salida en `output/features/`). Los requisitos deben ya estar guardados.
 
 ## KPIs
 
-Open **KPIs** in the sidebar and choose the data source.
+Abre **KPIs** en el sidebar y elige la fuente de datos.
 
-| Source | Indicators |
+| Fuente | Indicadores |
 |---|---|
-| Local database (`REQS_DB_PATH`) | Number of requirements (HLR, LLR), HLRs refined by LLRs, with tests and with passing tests, requirements with acceptance criteria; breakdown by traceability status, priority and verification method |
-| Enterprise Architect (`REQS_EA_PATH`) | Number of requirements, with description, with relationships and `Approved`; breakdown by status and stereotype |
+| Base de datos local (`REQS_DB_PATH`) | Número de requisitos (HLR, LLR), HLRs refinados por LLRs, con pruebas y con pruebas aprobadas, requisitos con criterios de aceptación; desglose por estado de trazabilidad, prioridad y método de verificación |
+| Enterprise Architect (`REQS_EA_PATH`) | Número de requisitos, con descripción, con relaciones y `Approved`; desglose por estado y estereotipo |
 
-Passing tests are counted only from results recorded in the local database; running `robot` by hand
-does not record them.
+Las pruebas aprobadas solo se cuentan desde los resultados registrados en la base de datos local; ejecutar `robot` a mano no los registra.
 
-The Enterprise Architect repository is opened read-only. Only file based SQLite repositories
-(`.qea`, `.qeax`) are supported, not `.eap` / `.eapx` files or database servers. For example, in
-`.env`:
+El repositorio de Enterprise Architect se abre solo de lectura. Se admiten solo repositorios basados en archivos SQLite (`.qea`, `.qeax`) y no `.eap` / `.eapx` ni servidores de base de datos. Por ejemplo, en `.env`:
 
 ```bash
 REQS_EA_PATH=/path/to/model.qea
 ```
 
-## Requirement validation
+## Validación de requisitos
 
-In the web interface, open **Validate requirement**, paste one requirement, choose HLR or LLR and
-press **Validate**. Nothing is stored. The report is written in Spanish and gives, for each
-criterion, its DO-178C reference, why it got its status and how to improve it, plus a proposed
-wording where missing data appears as `<TBD: ...>`.
+En la interfaz web, abre **Validar requisito**, pega un requisito, elige HLR o LLR y pulsa **Validar**. Nada se guarda. El informe se escribe en español y da, por cada criterio, su referencia DO-178C, por qué tiene su estado y cómo mejorarlo, más una redacción propuesta donde faltan datos como `<TBD: ...>`.
 
-| Status | Meaning |
+| Estado | Significado |
 |---|---|
-| `CUMPLE` | The criterion is satisfied |
-| `MEJORABLE` | It is partly satisfied |
-| `FALTA` | Information is missing or the criterion is violated |
-| `NO_APLICA` | It does not concern this requirement |
-| `NO_EVALUABLE` | It cannot be judged from the text, or the model did not evaluate it |
+| `CUMPLE` | El criterio está satisfecho |
+| `MEJORABLE` | Está parcialmente satisfecho |
+| `FALTA` | Información ausente o el criterio se viola |
+| `NO_APLICA` | No concierne a este requisito |
+| `NO_EVALUABLE` | No puede ser juzgado desde el texto, o el modelo no lo evaluó |
 
-The criteria cover the review objectives of §6.3.1 (HLR) and §6.3.2 (LLR), and robustness
-(§6.4.2.2). Atomicity, mandatory wording and absence of implementation details are listed under
-conformance to standards: check them against your Software Requirements Standards. The checklist
-is a summary, not the text of the standard, and the result is indicative: it does not replace the
-formal review.
+Los criterios cubren los objetivos de revisión del §6.3.1 (HLR) y §6.3.2 (LLR), y robustez (§6.4.2.2). Atomicidad, redacción obligatoria y ausencia de detalles de implementación se listan bajo cumplimiento de estándares: compáralos contra tus Software Requirements Standards. La lista es un resumen, no el texto del estándar, y el resultado es indicativo: no reemplaza la revisión formal.
 
-## DO-178C questions
+## Preguntas sobre DO-178C
 
-Open **DO-178C** in the sidebar and ask a question. It works offline: the model receives the
-related sections of a summary written for this project
-([do178c.md](src/reqs_asistant/knowledge/do178c.md)), and the answer lists the context used.
-Nothing is stored. The answers are indicative.
+Abre la sección **DO-178C** en el sidebar y haz una pregunta. Funciona offline: el modelo recibe las secciones relacionadas de un resumen escrito para este proyecto ([do178c.md](src/reqs_asistant/knowledge/do178c.md)) y la respuesta lista el contexto utilizado. Nada se guarda. Las respuestas son indicativas.
 
-The standard itself is copyrighted (RTCA DO-178C / EUROCAE ED-12C) and is not included. If you
-have a licensed copy and its terms allow this use, convert it to text:
+El estándar (RTCA DO-178C / EUROCAE ED-12C) tiene copyright y no está incluido. No uses copias no autorizadas. Si tienes una copia licenciada y sus términos lo permiten, conviértela a texto:
 
 ```bash
 mkdir -p standards
 pdftotext -layout /path/to/DO-178C.pdf standards/do-178c.txt
 ```
 
-The fragments that match the question are then added to the context. The search is by words, so
-for an English copy use the terms of the standard or section numbers. `standards/` is ignored by
-git. If `REQS_AI_URL` points to another machine, those fragments are sent to it.
+`REQS_STANDARD_PATH` puede apuntar a un fichero o a una carpeta (por defecto `standards/`): se indexan todos sus `.txt`, `.md` y `.pdf` (los PDF se convierten con `pdftotext` si está instalado) y cada fragmento cita su fichero. Guía pública útil, de libre descarga:
 
-## Empty AI responses
+```bash
+mkdir -p standards/publicos && cd standards/publicos
+curl -LO https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_20-115D.pdf
+curl -LO https://www.faa.gov/documentLibrary/media/Order/FAA_Order_8110.49A.pdf
+curl -LO https://www.faa.gov/sites/faa.gov/files/aircraft/air_cert/design_approvals/air_software/AR-08-32.pdf
+curl -LO https://shemesh.larc.nasa.gov/fm/papers/Hayhurst-2001-tm210876-MCDC.pdf
+for f in *.pdf; do pdftotext -layout "$f"; done
+```
 
-If Ollama returns an empty response, the error shows the data reported by Ollama (`done_reason`,
-input and output tokens) and asks the model once more to explain, in Spanish, what prevents it from
-answering and what information is missing. That explanation is only indicative.
+Los fragmentos que coinciden con la pregunta se añaden luego al contexto. La búsqueda es por palabras, así que para una copia en inglés usa los términos del estándar o números de sección. `standards/` es ignorado por git. Si `REQS_AI_URL` apunta a otra máquina, esos fragmentos se envían a ella.
 
-## Troubleshooting
+### Validación trazada a la norma
 
-Run `./run.sh check` first.
+**Validate requirement** usa el mismo contexto: el modelo recibe las secciones de revisión de requisitos (§5.1, §6.3.1/§6.3.2, §6.4.2.2, tablas A-3, A-4 y A-6) y los fragmentos de tu copia local. Cada criterio se traza de forma fija a su cláusula y objetivo del Anexo A (por ejemplo `DO-178C §6.3.1.d · Tabla A-3 obj. 4`), el modelo justifica el estado en *evidence* citando el fragmento, y el veredicto global (`CUMPLE`, `CUMPLE_CON_OBSERVACIONES`, `CUMPLE_PARCIALMENTE_EVALUADO`, `NO_CUMPLE`) se calcula a partir de los hallazgos, no lo decide el modelo.
 
-| Problem | Solution |
+### Comprobaciones automáticas
+
+Antes de llamar al modelo se buscan defectos de redacción sin IA: falta de "shall" (o uso de should/may/will), varios "shall", términos vagos, cláusulas de escape ("if possible", "cuando proceda"), TBD/TBC, límites sin unidad y requisitos derivados sin justificación. Cada comprobación sube el estado del criterio afectado; el modelo nunca puede bajarlo.
+
+### Revisión de todo el repositorio
+
+```bash
+./run.sh --validate                      # todos los requisitos
+./run.sh --validate --ids HLR-001 LLR-002 --report out/informe.md
+```
+
+Cada requisito se valida con su padre como contexto, se guarda en el historial (`/api/validations/<id>`) y se escribe un informe Markdown y un CSV (una fila por requisito y criterio). El código de salida es 1 si algún requisito queda `NO_CUMPLE`, así que sirve como puerta en CI. `GET /api/gaps` lista lo que falta para las tablas A-6/A-7: requisitos sin casos de prueba, sin escenario de robustez, sin procedimiento ejecutable o con pruebas fallidas o sin ejecutar.
+
+## Respuestas vacías del AI
+
+Si Ollama devuelve una respuesta vacía, el error muestra los datos reportados por Ollama (`done_reason`, tokens de entrada y salida) y pide al modelo que explique una vez más, en español, qué impide responder y qué información falta. Esa explicación es solo indicativa.
+
+## Solución de problemas
+
+Ejecuta `./run.sh check` primero.
+
+| Problema | Solución |
 |---|---|
-| Ollama does not answer | Start it with `ollama serve`, or fix `REQS_AI_URL` |
-| The model is missing | `ollama pull gemma4:12b` (or the model set in `REQS_AI_MODEL`) |
-| `venv/` cannot be created on Debian | `sudo apt install python3-venv` |
-| `venv/` is broken | Delete it and run `./run.sh setup` |
+| Ollama no responde | Arrancarlo con `ollama serve`, o arregla `REQS_AI_URL` |
+| Falta el modelo | `ollama pull gemma4:12b` (o el modelo puesto en `REQS_AI_MODEL`) |
+| `venv/` no se puede crear en Debian | `sudo apt install python3-venv` |
+| `venv/` está roto | Bórralo y ejecuta `./run.sh setup` |
 
-## Development
+## Desarrollo
 
 ```bash
 ./run.sh setup

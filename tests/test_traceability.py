@@ -1,6 +1,7 @@
 import pytest
 
 from reqs_asistant.models import (
+    ArtifactKind,
     ExecutionRecord,
     LinkType,
     Requirement,
@@ -92,3 +93,19 @@ def test_markdown_and_csv_exports(repository, matrix, tmp_path):
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == "requirement,level,parent,title,scenarios,robot_tests,status"
     assert lines[1] == "HLR-001,HLR,,Title HLR-001,HLR-001-SC01,TC-HLR-001-SC01,PASS"
+
+
+def test_verification_gaps_follow_annex_a(repository, matrix):
+    _add(repository, "HLR-001")
+    _add(repository, "HLR-002")
+    _add(repository, "LLR-001", RequirementLevel.LLR, "HLR-001")
+    _verify(matrix, "HLR-002", "FAIL", "PASS")
+    matrix.register_artifact("HLR-002-SC02", ArtifactKind.SCENARIO, name="Invalid altitude")
+    _verify(matrix, "LLR-001", "PASS")
+
+    gaps = {(gap.requirement_id, gap.objective) for gap in matrix.verification_gaps()}
+
+    assert ("HLR-001", "§6.4.4 · Tabla A-7 obj. 3") in gaps
+    assert ("HLR-002", "§6.4.5 · Tabla A-7 obj. 2") in gaps
+    assert not any(req == "HLR-002" and "A-6" in obj for req, obj in gaps)
+    assert ("LLR-001", "§6.4.2.2 · Tabla A-6 obj. 4") in gaps

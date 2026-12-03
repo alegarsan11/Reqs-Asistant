@@ -47,18 +47,23 @@ _INTENT_SHAPE = '{"wants_tests": true|false, "need_text": "<text copied from the
 SYSTEM_REQUIREMENTS_REVIEWER = (
     "You are an independent reviewer of airborne software requirements under DO-178C. "
     "Judge only the text you are given against the checklist you are given. Never invent "
-    "values, features, parent requirements or clauses of the standard. Answer only with JSON."
+    "values, features, parent requirements or clauses of the standard. Base every judgement on "
+    "the excerpts of the standard you are given and cite only sections that appear in them. "
+    "Answer only with JSON."
 )
 
 _VALIDATION_SHAPE = (
     '{"findings": [{"criterion": "<criterion id>", '
     '"status": "CUMPLE|MEJORABLE|FALTA|NO_APLICA|NO_EVALUABLE", '
-    '"why": "<reason, in Spanish>", "suggestion": "<how to fix it, in Spanish>"}], '
+    '"why": "<reason, in Spanish>", "suggestion": "<how to fix it, in Spanish>", '
+    '"evidence": "<section of the excerpts that supports the status and what it asks>"}], '
     '"proposed_text": "<improved requirement>"}'
 )
 
 
-def validation_prompt(text: str, level: str, checklist: str) -> str:
+def validation_prompt(
+    text: str, level: str, checklist: str, excerpts: str = "", context: str = ""
+) -> str:
     return (
         f"Review the {level} requirement below against every criterion of the checklist.\n"
         "Status: CUMPLE if it is satisfied, MEJORABLE if it is partly satisfied, FALTA if "
@@ -66,11 +71,15 @@ def validation_prompt(text: str, level: str, checklist: str) -> str:
         "not concern this requirement, NO_EVALUABLE if judging it needs information that is "
         "not in the text (such as parent requirements).\n"
         "In why, quote the words of the requirement that justify the status. Leave suggestion "
-        "empty for CUMPLE and NO_APLICA. Write why and suggestion in Spanish.\n"
+        "empty for CUMPLE and NO_APLICA. In evidence, name the section of the excerpts that "
+        "the criterion traces to and say briefly what it asks; leave it empty if no excerpt "
+        "covers it. Write why, suggestion and evidence in Spanish.\n"
         "proposed_text rewrites the requirement in its original language, writing "
         "<TBD: what is missing> instead of any value that is not in the text.\n\n"
-        f"Checklist:\n{checklist}\n\n"
-        f"Return JSON with exactly this shape: {_VALIDATION_SHAPE}\n\n"
+        f"Checklist (each criterion with the clause it traces to):\n{checklist}\n\n"
+        + (f'Excerpts of DO-178C:\n"""\n{excerpts}\n"""\n\n' if excerpts else "")
+        + (f"{context}\n\n" if context else "")
+        + f"Return JSON with exactly this shape: {_VALIDATION_SHAPE}\n\n"
         f'Requirement:\n"""\n{text.strip()}\n"""'
     )
 

@@ -254,4 +254,3 @@ class RobotFrameworkGenerator(TestCaseGenerator):
             resource.write_text(
                 current.rstrip("\n") + "\n\n" + render_stubs(missing), encoding="utf-8"
             )
-

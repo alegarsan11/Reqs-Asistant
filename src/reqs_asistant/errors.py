@@ -30,7 +30,11 @@ class ExecutionError(ReqsAsistantError):
 
 
 class ChatError(ReqsAsistantError):
-    """A chat message could not be processed or the AI answer is not valid."""
+    """A chat message could not be processed or the AI answer is not valid.
+
+    Part of the chat module exceptions, raised when handling user messages
+    in the web interface's /chat endpoint.
+    """
 
 
 class AgentError(ReqsAsistantError):

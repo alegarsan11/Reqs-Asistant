@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import math
 import re
+import shutil
+import subprocess
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from reqs_asistant.ai import prompts
@@ -19,8 +22,12 @@ FRAGMENT_CHARS = 1500
 
 _WORD = re.compile(r"\d+(?:\.\d+)+|[a-z0-9]{2,}")
 _STOPWORDS = frozenset(
-    "al como con cual cuales de del do el en es la las lo los me para por que se si sobre son "
-    "su un una norma 178c an and are for in is of on the to what which how".split()
+    [
+        "al", "como", "con", "cual", "cuales", "de", "del", "do", "el", "en", "es", "la", "las",
+        "lo", "los", "me", "para", "por", "que", "se", "si", "sobre", "son", "su", "un", "una",
+        "norma", "178c", "an", "and", "are", "for", "in", "is", "of", "on", "the", "to", "what",
+        "which", "how"
+    ]
 )
 
 
@@ -28,6 +35,7 @@ _STOPWORDS = frozenset(
 class Passage:
     title: str
     text: str
+    local: bool = False  # comes from the user's own documents, not from the summary
 
 
 @dataclass(frozen=True)
@@ -68,7 +76,10 @@ def _summary() -> list[Passage]:
     return passages
 
 
-def _local_copy(path: Path | None) -> list[Passage]:
+LOCAL_SUFFIXES = (".txt", ".md", ".pdf")
+
+
+def _local_copy(path: Path | None, label: str = "Copia local") -> list[Passage]:
     """Split the user's own copy of the standard (plain text) into fragments."""
     if path is None or not path.is_file():
         return []
@@ -77,7 +88,7 @@ def _local_copy(path: Path | None) -> list[Passage]:
     except OSError as exc:
         raise ReqsAsistantError(f"Cannot read {path}: {exc}") from exc
     if data.startswith(b"%PDF"):
-        raise ReqsAsistantError(f"{path} is a PDF: convert it to text with pdftotext")
+        data = _pdf_to_text(path)
 
     passages: list[Passage] = []
     lines: list[str] = []
@@ -89,9 +100,66 @@ def _local_copy(path: Path | None) -> list[Passage]:
         if size >= FRAGMENT_CHARS or number == len(all_lines):
             text = "\n".join(lines).strip()[: 2 * FRAGMENT_CHARS]
             if text:
-                passages.append(Passage(f"Copia local, líneas {first}-{number}", text))
+                passages.append(Passage(f"{label}, líneas {first}-{number}", text, local=True))
             lines, size, first = [], 0, number + 1
     return passages
+
+
+def _pdf_to_text(path: Path) -> bytes:
+    """Extract the text of a PDF copy with pdftotext (poppler), if it is installed."""
+    if shutil.which("pdftotext") is None:
+        raise ReqsAsistantError(f"{path} is a PDF: install poppler or convert it with pdftotext")
+    result = subprocess.run(
+        ["pdftotext", "-layout", str(path), "-"], capture_output=True, check=False, timeout=120
+    )
+    if result.returncode != 0:
+        raise ReqsAsistantError(f"pdftotext could not read {path}")
+    return result.stdout
+
+
+@lru_cache(maxsize=32)
+def _local_copy_cached(path: Path, mtime: float, label: str) -> tuple[Passage, ...]:
+    return tuple(_local_copy(path, label))
+
+
+def _local_documents(path: Path) -> list[Passage]:
+    """Fragments of one file, or of every .txt/.md/.pdf file inside a folder."""
+    if path.is_file():
+        return list(_local_copy_cached(path, path.stat().st_mtime, "Copia local"))
+    if not path.is_dir():
+        return []
+    passages: list[Passage] = []
+    for file in sorted(path.rglob("*")):
+        if not file.is_file() or file.suffix.lower() not in LOCAL_SUFFIXES:
+            continue
+        # A PDF already converted to text is read only once.
+        if file.suffix.lower() == ".pdf" and file.with_suffix(".txt").is_file():
+            continue
+        label = file.relative_to(path).as_posix()
+        passages += _local_copy_cached(file, file.stat().st_mtime, label)
+    return passages
+
+
+def find_excerpts(
+    query_text: str,
+    local_path: Path | None = None,
+    summary_limit: int = SUMMARY_SECTIONS,
+    local_limit: int = LOCAL_FRAGMENTS,
+) -> list[Passage]:
+    """Sections of the summary, and fragments of the user's copy, that match ``query_text``."""
+    summary = _summary()
+    query = _terms(query_text)
+    selected = _rank(summary, query, summary_limit) or summary[:1]
+    # Titles of the best sections add the English terms used by the standard.
+    expanded = query.union(*(_terms(passage.title) for passage in selected[:2]))
+    local: list[Passage] = []
+    if local_path is not None:
+        local = _rank(_local_documents(local_path), expanded, local_limit)
+    return selected + local
+
+
+def format_excerpts(passages: list[Passage]) -> str:
+    return "\n\n".join(f"[{p.title}]\n{p.text}" for p in passages)
 
 
 class StandardAssistant:
@@ -101,14 +169,9 @@ class StandardAssistant:
 
     def ask(self, question: str) -> StandardAnswer:
         """Answer a question about DO-178C. Nothing is stored."""
-        summary = _summary()
-        query = _terms(question)
-        selected = _rank(summary, query, SUMMARY_SECTIONS) or summary[:1]
-        # Titles of the best sections add the English terms used by the standard.
-        expanded = query.union(*(_terms(passage.title) for passage in selected[:2]))
-        local = _rank(_local_copy(self._local_path), expanded, LOCAL_FRAGMENTS)
-        passages = selected + local
-        excerpts = "\n\n".join(f"[{p.title}]\n{p.text}" for p in passages)
+        passages = find_excerpts(question, self._local_path)
+        local = [p for p in passages if p.local]
+        excerpts = format_excerpts(passages)
         answer = self._engine.generate(
             prompts.standard_prompt(question, excerpts), system=prompts.SYSTEM_STANDARD_EXPERT
         )

@@ -78,3 +78,16 @@ def test_ids_are_required(make_engine, monkeypatch, capsys):
 
     assert error.value.code == 2
     assert "--ids argument is required" in capsys.readouterr().err
+
+
+def test_validate_writes_report_and_fails_on_non_compliance(
+    stored_requirement, make_engine, monkeypatch, tmp_path, capsys
+):
+    report = tmp_path / "out" / "report.md"
+    monkeypatch.setattr("sys.argv", ["reqs-asistant", "--validate", "--report", str(report)])
+    answer = {"findings": [{"criterion": "VERIFIABLE", "status": "FALTA", "why": "no"}]}
+
+    assert main(make_engine(answer)) == 1
+
+    assert "HLR-001: NO_CUMPLE" in capsys.readouterr().out
+    assert report.is_file() and report.with_suffix(".csv").is_file()

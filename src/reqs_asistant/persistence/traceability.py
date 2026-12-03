@@ -8,7 +8,9 @@ requirements-based tests; ``compliance_gaps`` lists the HLRs that are not (yet).
 from __future__ import annotations
 
 import csv
+import re
 import sqlite3
+from dataclasses import dataclass
 from pathlib import Path
 
 from reqs_asistant.models import (
@@ -22,6 +24,23 @@ from reqs_asistant.models import (
 )
 from reqs_asistant.persistence.repository import RequirementRepository
 
+# Scenario names that describe abnormal conditions (DO-178C §6.4.2.2).
+_ROBUSTNESS = re.compile(
+    r"robust|invalid|error|fault|fail|out[- ]of[- ]range|abnormal|timeout|loss|corrupt|"
+    r"overflow|unexpected|missing|inv[aá]lid|fallo|fuera de rango|an[oó]mal|p[eé]rdida|"
+    r"desbordamiento|incorrect",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class VerificationGap:
+    requirement_id: str
+    level: RequirementLevel
+    objective: str  # DO-178C clause and Annex A objective
+    message: str
+
+
 CSV_HEADER = ("requirement", "level", "parent", "title", "scenarios", "robot_tests", "status")
 
 
@@ -32,13 +51,21 @@ class TraceabilityMatrix:
 
     # --- data recorded by the engineering and execution modules -------------------------
 
-    def register_artifact(self, artifact_id: str, kind: ArtifactKind, location: str = "") -> None:
+    def register_artifact(
+        self, artifact_id: str, kind: ArtifactKind, location: str = "", name: str = ""
+    ) -> None:
         with self._conn:
             self._conn.execute(
-                "INSERT OR REPLACE INTO artifacts (id, kind, location, updated_at) "
-                "VALUES (?, ?, ?, ?)",
-                (artifact_id, str(kind), location, utc_now()),
+                "INSERT OR REPLACE INTO artifacts (id, kind, location, name, updated_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (artifact_id, str(kind), location, name, utc_now()),
             )
+
+    def artifact_name(self, artifact_id: str) -> str:
+        row = self._conn.execute(
+            "SELECT name FROM artifacts WHERE id = ?", (artifact_id,)
+        ).fetchone()
+        return row["name"] if row else ""
 
     def link(self, source_id: str, target_id: str, link_type: LinkType) -> None:
         with self._conn:
@@ -109,6 +136,32 @@ class TraceabilityMatrix:
             for row in self.rows()
             if row.level == RequirementLevel.HLR and row.status != TraceStatus.PASS
         ]
+
+    def verification_gaps(self) -> list[VerificationGap]:
+        """What is missing to meet the testing objectives of Annex A (tables A-6 and A-7)."""
+        gaps = []
+        for row in self.rows():
+            high = row.level == RequirementLevel.HLR
+            coverage = f"§6.4.4 · Tabla A-7 obj. {3 if high else 4}"
+            robustness = f"§6.4.2.2 · Tabla A-6 obj. {2 if high else 4}"
+
+            def gap(objective: str, message: str, row: TraceRow = row) -> None:
+                gaps.append(VerificationGap(row.requirement_id, row.level, objective, message))
+
+            if not row.scenarios:
+                gap(coverage, "Sin casos de prueba basados en requisitos.")
+                continue
+            if not any(_ROBUSTNESS.search(self.artifact_name(s)) for s in row.scenarios):
+                gap(robustness, "Ningún escenario prueba condiciones anormales (robustez).")
+            if not row.tests:
+                gap("§6.4.5 · Tabla A-7 obj. 1", "Escenarios sin procedimiento de prueba "
+                    "ejecutable (Robot Framework).")
+            elif row.status == TraceStatus.FAIL:
+                gap("§6.4.5 · Tabla A-7 obj. 2", "Hay pruebas fallidas: corrige o explica "
+                    "la discrepancia.")
+            elif row.status == TraceStatus.PENDING:
+                gap("§6.4.5 · Tabla A-7 obj. 2", "Hay pruebas sin ejecutar u omitidas.")
+        return gaps
 
     # --- exports ------------------------------------------------------------------------
 

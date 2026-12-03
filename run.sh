@@ -33,6 +33,7 @@ Uso: ./run.sh [comando]
   test         Prepara el entorno si hace falta y ejecuta las pruebas
   help         Muestra esta ayuda
   --ids ID...  Genera las pruebas Robot Framework de los requisitos indicados
+  --validate   Revisa los requisitos (todos, o --ids) frente a DO-178C y escribe el informe
 
 La variable PYTHON permite elegir el intérprete (por defecto: python3).
 EOF

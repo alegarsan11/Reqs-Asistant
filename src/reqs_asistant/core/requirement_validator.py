@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 from reqs_asistant.ai import prompts
 from reqs_asistant.ai.engine import AIEngine, extract_json
+from reqs_asistant.core.requirement_checks import Check, check_requirement
+from reqs_asistant.core.standard_assistant import find_excerpts, format_excerpts
 from reqs_asistant.errors import ValidationError
 from reqs_asistant.models import RequirementLevel
 
@@ -22,10 +25,14 @@ class Criterion:
     question: str
 
     def reference(self, level: RequirementLevel) -> str:
+        """Clause of DO-178C and objective of Annex A this criterion traces to."""
+        high = level == RequirementLevel.HLR
         if len(self.objective) > 1:
-            return f"DO-178C §{self.objective}"
-        section = "6.3.1" if level == RequirementLevel.HLR else "6.3.2"
-        return f"DO-178C §{section}.{self.objective}"
+            # Robustness: Table A-6, objective 2 (HLR) or 4 (LLR).
+            return f"DO-178C §{self.objective} · Tabla A-6 obj. {2 if high else 4}"
+        section, table = ("6.3.1", "A-3") if high else ("6.3.2", "A-4")
+        number = "abcdefg".index(self.objective) + 1
+        return f"DO-178C §{section}.{self.objective} · Tabla {table} obj. {number}"
 
 
 # Own summary of the review objectives. References are fixed here, never taken from the model.
@@ -90,6 +97,7 @@ class Finding:
     status: str
     why: str
     suggestion: str
+    evidence: str = ""
 
 
 @dataclass(frozen=True)
@@ -97,26 +105,122 @@ class ValidationReport:
     level: str
     findings: tuple[Finding, ...]
     proposed_text: str
+    verdict: str = ""
+    sources: tuple[str, ...] = ()
+    checks: tuple[Check, ...] = ()
+
+
+# Terms that pull the review clauses of the standard into the excerpts.
+_REVIEW_QUERY = (
+    "6.3.1 6.3.2 5.1 requisitos revisión high-level low-level requirements review "
+    "verificabilidad trazabilidad robustez tabla A-3 A-4 A-6 estándares"
+)
+EXCERPT_SECTIONS = 6
+# Worst first: a check can raise the status the AI gave, never lower it.
+_SEVERITY = ("FALTA", "MEJORABLE", "NO_EVALUABLE", "CUMPLE", "NO_APLICA")
+
+
+def verdict(findings: tuple[Finding, ...]) -> str:
+    """Overall result, computed from the findings and never taken from the model."""
+    statuses = {finding.status for finding in findings}
+    if "FALTA" in statuses:
+        return "NO_CUMPLE"
+    if "MEJORABLE" in statuses:
+        return "CUMPLE_CON_OBSERVACIONES"
+    if "NO_EVALUABLE" in statuses:
+        return "CUMPLE_PARCIALMENTE_EVALUADO"
+    return "CUMPLE"
 
 
 class RequirementValidator:
-    def __init__(self, engine: AIEngine) -> None:
+    def __init__(self, engine: AIEngine, standard_path: Path | None = None) -> None:
         self._engine = engine
+        self._standard_path = standard_path
 
     def validate(
-        self, text: str, level: RequirementLevel | str = RequirementLevel.HLR
+        self,
+        text: str,
+        level: RequirementLevel | str = RequirementLevel.HLR,
+        *,
+        parent_text: str = "",
+        derived: bool = False,
+        rationale: str = "",
     ) -> ValidationReport:
-        """Review ``text`` against every criterion. Nothing is stored."""
+        """Review ``text`` against every criterion. Nothing is stored.
+
+        ``parent_text`` is the requirement it refines, so compliance with it can be judged.
+        A ``derived`` requirement has no parent and must give a ``rationale``.
+        """
         if not text.strip():
             raise ValidationError("The requirement text is empty")
         level = RequirementLevel(level)
-        checklist = "\n".join(f"- {c.id}: {c.question}" for c in CRITERIA)
+        checks = check_requirement(text, derived=derived, rationale=rationale)
+        checklist = "\n".join(
+            f"- {c.id} ({c.reference(level)}): {c.question}" for c in CRITERIA
+        )
+        passages = find_excerpts(
+            f"{_REVIEW_QUERY} {level} {text}", self._standard_path, EXCERPT_SECTIONS
+        )
         raw = self._engine.generate(
-            prompts.validation_prompt(text, str(level), checklist),
+            prompts.validation_prompt(
+                text,
+                str(level),
+                checklist,
+                format_excerpts(passages),
+                context=_context(level, parent_text, derived, rationale, checks),
+            ),
             system=prompts.SYSTEM_REQUIREMENTS_REVIEWER,
             json_mode=True,
         )
-        return _parse_report(raw, level)
+        report = _parse_report(raw, level)
+        findings = _apply_checks(report.findings, checks)
+        return ValidationReport(
+            report.level,
+            findings,
+            report.proposed_text,
+            verdict(findings),
+            tuple(p.title for p in passages),
+            tuple(checks),
+        )
+
+
+def _context(
+    level: RequirementLevel, parent_text: str, derived: bool, rationale: str, checks: list[Check]
+) -> str:
+    """What the reviewer knows besides the requirement itself."""
+    lines = []
+    parent = "system requirement" if level == RequirementLevel.HLR else "high-level requirement"
+    if parent_text.strip():
+        lines.append(f'Parent {parent} it must comply with:\n"""\n{parent_text.strip()}\n"""')
+    if derived:
+        lines.append(
+            "It is declared a derived requirement (no parent). "
+            + (f"Rationale given: {rationale.strip()}" if rationale.strip() else "No rationale.")
+        )
+    elif rationale.strip():
+        lines.append(f"Rationale: {rationale.strip()}")
+    if checks:
+        found = "\n".join(f"- {c.criterion}: {c.message}" for c in checks)
+        lines.append(f"Automatic checks already found these defects:\n{found}")
+    return "\n\n".join(lines)
+
+
+def _apply_checks(findings: tuple[Finding, ...], checks: list[Check]) -> tuple[Finding, ...]:
+    """Raise the status of every criterion an automatic check failed."""
+    by_criterion: dict[str, list[Check]] = {}
+    for check in checks:
+        by_criterion.setdefault(check.criterion, []).append(check)
+    result = []
+    for finding in findings:
+        failed = by_criterion.get(finding.criterion)
+        if failed:
+            worst = min((c.status for c in failed), key=_SEVERITY.index)
+            if _SEVERITY.index(worst) < _SEVERITY.index(finding.status):
+                notes = " ".join(f"[Comprobación automática] {c.message}" for c in failed)
+                why = notes if finding.status == "NO_EVALUABLE" else f"{notes} {finding.why}"
+                finding = replace(finding, status=worst, why=why.strip())
+        result.append(finding)
+    return tuple(result)
 
 
 def _clean(value: Any) -> str:
@@ -143,11 +247,18 @@ def _parse_report(raw: str, level: RequirementLevel) -> ValidationReport:
         if status in STATUSES:
             evaluated += 1
             why, suggestion = _clean(item.get("why")), _clean(item.get("suggestion"))
+            evidence = _clean(item.get("evidence"))
         else:
-            status, why, suggestion = "NO_EVALUABLE", _NOT_EVALUATED, ""
+            status, why, suggestion, evidence = "NO_EVALUABLE", _NOT_EVALUATED, "", ""
         findings.append(
             Finding(
-                criterion.id, criterion.name, criterion.reference(level), status, why, suggestion
+                criterion.id,
+                criterion.name,
+                criterion.reference(level),
+                status,
+                why,
+                suggestion,
+                evidence,
             )
         )
     if not evaluated:

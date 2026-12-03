@@ -224,6 +224,11 @@ __marimo__/
 
 # Licensed copies of standards: never publish them
 standards/
+*[Dd][Oo]-178*.pdf
+*[Dd][Oo]-178*.txt
+*[Dd][Oo]178*.pdf
+*[Ee][Dd]-12*.pdf
+!src/reqs_asistant/knowledge/do178c.md
 
 # reqs-asistant runtime data
 reqs.db

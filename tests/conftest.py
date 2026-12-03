@@ -22,6 +22,12 @@ class FakeEngine:
         return response if isinstance(response, str) else json.dumps(response)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cwd(monkeypatch, tmp_path):
+    """Relative default paths (sandbox/, data/) must never touch the working copy."""
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def make_engine():
     return FakeEngine

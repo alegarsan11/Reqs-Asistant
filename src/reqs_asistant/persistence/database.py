@@ -32,6 +32,15 @@ CREATE TABLE IF NOT EXISTS trace_links (
     PRIMARY KEY (source_id, target_id, link_type)
 );
 
+CREATE TABLE IF NOT EXISTS validations (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    requirement_id TEXT NOT NULL,
+    text           TEXT NOT NULL,
+    verdict        TEXT NOT NULL,
+    report         TEXT NOT NULL,
+    validated_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS test_results (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     test_id     TEXT NOT NULL,
@@ -54,12 +63,19 @@ _ADDED_COLUMNS = {
 }
 
 
+_ADDED_ARTIFACT_COLUMNS = {"name": "TEXT NOT NULL DEFAULT ''"}
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(requirements)")}
-    with conn:
-        for name, definition in _ADDED_COLUMNS.items():
-            if name not in existing:
-                conn.execute(f'ALTER TABLE requirements ADD COLUMN "{name}" {definition}')
+    for table, columns in (
+        ("requirements", _ADDED_COLUMNS),
+        ("artifacts", _ADDED_ARTIFACT_COLUMNS),
+    ):
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        with conn:
+            for name, definition in columns.items():
+                if name not in existing:
+                    conn.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {definition}')
 
 
 def connect(path: str | Path) -> sqlite3.Connection:

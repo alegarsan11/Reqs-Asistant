@@ -67,6 +67,9 @@
         .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
         form.column { flex-direction: column; margin: 0 0 12px; }
         form.column textarea { flex: none; }
+        input[type=text] { flex: 1; margin-left: 12px; padding: 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+        form.column textarea + textarea { margin-top: 8px; }
+        form.column .bar { margin: 8px 0 0; }
         select { padding: 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
         .req.CUMPLE { border-left-color: #4ade80; }
         .req.MEJORABLE { border-left-color: #facc15; }
@@ -110,6 +113,7 @@
         <strong>Reqs-Asistant</strong>
         <button id="tab-chat" class="active" type="button">Chat</button>
         <button id="tab-validate" type="button">Validate requirement</button>
+        <button id="tab-compliance" type="button">Compliance</button>
         <button id="tab-kpis" type="button">KPIs</button>
         <button id="tab-standard" type="button">DO-178C</button>
         <button id="tab-files" type="button">Files</button>
@@ -134,6 +138,11 @@
             <section id="validate-panel" class="panel" hidden>
                 <form id="validate-form" class="column">
                     <textarea id="validate-input" rows="6" placeholder="Paste one requirement"></textarea>
+                    <textarea id="validate-parent" rows="2" placeholder="Parent requirement (optional): lets the reviewer judge compliance with it"></textarea>
+                    <div class="bar">
+                        <label><input id="validate-derived" type="checkbox"> Derived requirement</label>
+                        <input id="validate-rationale" type="text" placeholder="Rationale (required if derived)">
+                    </div>
                     <div class="bar">
                         <select id="validate-level" aria-label="Requirement level">
                             <option value="HLR">HLR</option>
@@ -143,6 +152,14 @@
                     </div>
                 </form>
                 <div id="report" class="scroll"></div>
+            </section>
+            <section id="compliance-panel" class="panel" hidden>
+                <div class="bar">
+                    <button id="review-all" class="primary" type="button">Review all requirements</button>
+                    <button id="load-gaps" type="button">Verification gaps (A-6 / A-7)</button>
+                </div>
+                <p class="note">The review validates every stored requirement with its parent as context, keeps the history and writes compliance_report.md and .csv to the sandbox.</p>
+                <div id="compliance" class="scroll"></div>
             </section>
             <section id="kpis-panel" class="panel" hidden>
                 <div class="bar">
@@ -295,7 +312,8 @@
             }
         });
         const views = {
-            chat: 'Chat', validate: 'Validate requirement', kpis: 'KPIs', standard: 'DO-178C',
+            chat: 'Chat', validate: 'Validate requirement', compliance: 'Compliance', kpis: 'KPIs',
+            standard: 'DO-178C',
             files: 'Files',
         };
         const narrow = window.matchMedia('(max-width: 800px)');
@@ -371,7 +389,8 @@
             card.appendChild(el('h3', finding.name));
             card.appendChild(el('span', finding.status, 'badge'));
             card.appendChild(el('span', finding.reference, 'badge'));
-            for (const [label, value] of [['Why', finding.why], ['Suggestion', finding.suggestion]]) {
+            const sections = [['Why', finding.why], ['Evidence in DO-178C', finding.evidence], ['Suggestion', finding.suggestion]];
+            for (const [label, value] of sections) {
                 if (!value) continue;
                 card.appendChild(el('h4', label));
                 card.appendChild(el('p', value));
@@ -387,7 +406,14 @@
             const summary = order
                 .map((status) => `${status}: ${findings.filter((f) => f.status === status).length}`)
                 .join(' · ');
-            const nodes = [el('div', `${summary}\nIndicative result: review it against the standard.`, 'msg')];
+            const verdict = (data.verdict || '').replaceAll('_', ' ');
+            const sources = (data.sources || []).join(' | ');
+            const nodes = [el('div', `Verdict: ${verdict}\n${summary}\nIndicative result: review it against the standard.`, 'msg')];
+            if (sources) nodes.push(el('div', `Context consulted: ${sources}`, 'note'));
+            if (data.checks && data.checks.length) {
+                const lines = data.checks.map((c) => `• ${c.criterion} (${c.status}): ${c.message}`);
+                nodes.push(el('div', `Automatic checks:\n${lines.join('\n')}`, 'msg'));
+            }
             if (data.proposed_text) nodes.push(el('div', `Proposed wording:\n${data.proposed_text}`, 'msg'));
             const chart = el('div', '', 'track status-bar');
             chart.setAttribute('role', 'img');
@@ -447,7 +473,13 @@
                 renderReport(await getJson('/validate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text, level: $('validate-level').value }),
+                    body: JSON.stringify({
+                        text,
+                        level: $('validate-level').value,
+                        parent: $('validate-parent').value.trim(),
+                        derived: $('validate-derived').checked,
+                        rationale: $('validate-rationale').value.trim(),
+                    }),
                 }));
             } catch (error) {
                 $('report').replaceChildren(el('div', `Error: ${error.message}`, 'msg error'));
@@ -464,6 +496,42 @@
         };
         $('kpi-source').onchange = loadKpis;
         $('kpi-refresh').onclick = loadKpis;
+        $('review-all').onclick = async () => {
+            $('review-all').disabled = true;
+            $('compliance').replaceChildren(el('div', 'Reviewing every requirement, this can take a while…', 'msg'));
+            try {
+                const data = await getJson('/api/review', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+                });
+                const rows = data.results.map((r) => {
+                    const verdict = r.verdict.replaceAll('_', ' ');
+                    return el('div', `${r.requirement_id} (${r.level}): ${verdict}${r.error ? ' – ' + r.error : ''}`,
+                        `req ${r.verdict === 'CUMPLE' ? 'CUMPLE' : r.verdict === 'NO_CUMPLE' || r.verdict === 'ERROR' ? 'FALTA' : 'MEJORABLE'}`);
+                });
+                const note = el('div', `${data.results.length} requirements reviewed. Report: ${data.files.join(', ')} (see Files).`, 'msg');
+                $('compliance').replaceChildren(note, ...rows);
+            } catch (error) {
+                $('compliance').replaceChildren(el('div', `Error: ${error.message}`, 'msg error'));
+            } finally {
+                $('review-all').disabled = false;
+            }
+        };
+        $('load-gaps').onclick = async () => {
+            try {
+                const data = await getJson('/api/gaps');
+                const rows = data.gaps.map((g) => {
+                    const card = el('article', '', 'req FALTA');
+                    card.appendChild(el('h3', `${g.requirement_id} (${g.level})`));
+                    card.appendChild(el('span', g.objective, 'badge'));
+                    card.appendChild(el('p', g.message));
+                    return card;
+                });
+                const head = el('div', rows.length ? `${rows.length} gaps against the testing objectives.` : 'No verification gaps found.', 'msg');
+                $('compliance').replaceChildren(head, ...rows);
+            } catch (error) {
+                $('compliance').replaceChildren(el('div', `Error: ${error.message}`, 'msg error'));
+            }
+        };
         $('refresh').onclick = loadFiles;
         setNavHidden(narrow.matches || localStorage.getItem('navHidden') === '1');
         loadFiles();

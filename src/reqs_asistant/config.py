@@ -22,7 +22,7 @@ class Settings:
     opencode_command: str = "opencode"
     opencode_model: str = ""
     ea_path: Path | None = None  # Enterprise Architect repository (.qea / .qeax)
-    standard_path: Path = Path("standards/do-178c.txt")  # user's own copy, optional
+    standard_path: Path = Path("standards")  # own documents: a file or a folder, optional
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:

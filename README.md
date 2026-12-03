@@ -17,6 +17,19 @@ ollama serve          # en otra terminal, si Ollama no está ya corriendo
 ./run.sh              # inicia la interfaz web en http://127.0.0.1:8000
 ```
 
+### Instalación completa en Debian 11
+
+`install_debian11.sh` instala todo: paquetes del sistema (incluido `poppler-utils`), compila Python 3.12 junto al 3.9 del sistema sin reemplazarlo, crea `venv/` con las dependencias, instala Ollama como servicio systemd, descarga el modelo y la guía pública de FAA/NASA en `standards/publicos/`.
+
+```bash
+./install_debian11.sh                     # descargas SIN verificar SSL (por defecto)
+INSECURE=0 ./install_debian11.sh          # verificando SSL
+CA_CERT=/ruta/ca-empresa.crt INSECURE=0 ./install_debian11.sh   # lo recomendable tras un proxy con inspección SSL
+SKIP_MODEL=1 ./install_debian11.sh        # sin descargar el modelo
+```
+
+Con `INSECURE=1`, curl usa `-k`, apt desactiva la verificación HTTPS y `venv/pip.conf` marca PyPI como `trusted-host`. Ollama no permite desactivar la verificación: si `ollama pull` falla por el certificado, el script confía en la cadena que presenta `registry.ollama.ai` solo para el servicio de Ollama (`/etc/ollama/ca-bundle.pem`). Úsalo solo en redes de confianza: sin verificación nadie garantiza que lo descargado no se haya alterado.
+
 ## Comandos de `run.sh`
 
 | Comando | Qué hace |

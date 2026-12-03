@@ -22,11 +22,24 @@ class OllamaEngine:
     """Gemma 4 served by a local Ollama instance (https://ollama.com) through its REST API."""
 
     def __init__(
-        self, model: str, base_url: str = "http://localhost:11434", timeout: float = 300.0
+        self,
+        model: str,
+        base_url: str = "http://localhost:11434",
+        timeout: float = 300.0,
+        num_ctx: int = 16384,
+        think: bool = False,
     ) -> None:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        # Ollama uses a 4096-token window unless told otherwise: prompt + answer must fit in it.
+        self.num_ctx = num_ctx
+        # Reasoning tokens share that window and add nothing to filling in a JSON template.
+        self.think = think
+
+    def _options(self) -> dict[str, Any]:
+        # Temperature 0: same input -> same output, needed for reproducible DO-178C evidence.
+        return {"temperature": 0, "num_ctx": self.num_ctx}
 
     def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         request = urllib.request.Request(
@@ -54,22 +67,31 @@ class OllamaEngine:
         return body
 
     def _diagnose(self, prompt: str, system: str | None, body: dict[str, Any]) -> str:
-        """Explain an empty answer: what Ollama reports, plus what the model says is missing."""
-        if body.get("done_reason") == "length":
-            cause = "Se alcanzó el límite de tokens o de contexto antes de terminar la respuesta."
-        elif str(body.get("thinking") or "").strip():
-            cause = "El modelo razonó pero no escribió ninguna respuesta final."
-        else:
-            cause = "Los datos de Ollama no permiten determinar la causa."
+        """Explain an empty answer from what Ollama reports."""
         facts = (
             f"done_reason={body.get('done_reason', '?')}, "
             f"tokens de entrada={body.get('prompt_eval_count', '?')}, "
-            f"tokens de salida={body.get('eval_count', '?')}"
+            f"tokens de salida={body.get('eval_count', '?')}, num_ctx={self.num_ctx}, "
+            f"think={self.think}"
         )
+        thought = bool(str(body.get("thinking") or "").strip())
+        if body.get("done_reason") == "length":
+            # A known cause: asking the model why would only produce an invented reason.
+            fix = "sube REQS_AI_NUM_CTX"
+            if thought:
+                fix += " o desactiva el razonamiento (REQS_AI_THINK=0)"
+            return (
+                "La ventana de contexto se llenó antes de terminar la respuesta "
+                f"(entrada + salida no caben en num_ctx): {fix}. [{facts}]"
+            )
+        if thought:
+            cause = "El modelo razonó pero no escribió ninguna respuesta final."
+        else:
+            cause = "Los datos de Ollama no permiten determinar la causa."
         question = (
-            "You returned an empty answer to the request below. Do not perform the request. "
-            "Explain briefly, in Spanish, what prevents you from answering it and what "
-            "information is missing.\n\n"
+            "Your answer to the request below came back empty. Do not perform the request. "
+            "In two sentences, in Spanish, say whether anything in the request is unclear or "
+            "contradictory. If nothing is, say so.\n\n"
             f"Instructions you had:\n{system or '(none)'}\n\n"
             f"Request:\n{prompt}"
         )
@@ -80,7 +102,7 @@ class OllamaEngine:
                     "prompt": question,
                     "stream": False,
                     "think": False,
-                    "options": {"temperature": 0},
+                    "options": self._options(),
                 }
             )
             explanation = str(answer["response"]).strip() or "tampoco respondió."
@@ -93,22 +115,20 @@ class OllamaEngine:
             "model": self.model,
             "prompt": prompt,
             "stream": False,
-            # Temperature 0: same input -> same output, needed for reproducible DO-178C evidence.
-            "options": {"temperature": 0},
+            "think": self.think,
+            "options": self._options(),
         }
         if system:
             payload["system"] = system
         if json_mode:
             payload["format"] = "json"
         body = self._post(payload)
-        
         response_text = str(body["response"])
         if not response_text.strip():
             raise AIEngineError(
                 f"Ollama returned an empty response for model {self.model!r}. "
                 f"{self._diagnose(prompt, system, body)}"
             )
-            
         return response_text
 
 

@@ -27,7 +27,11 @@ conn = connect(settings.db_path)
 repository = RequirementRepository(conn)
 matrix = TraceabilityMatrix(conn, repository)
 engine = OllamaEngine(
-    settings.ai_model, settings.ai_base_url, settings.ai_timeout
+    settings.ai_model,
+    settings.ai_base_url,
+    settings.ai_timeout,
+    settings.ai_num_ctx,
+    settings.ai_think,
 )
 sandbox = SandboxManager()
 module = RequirementElicitationModule(engine, repository, matrix, sandbox)

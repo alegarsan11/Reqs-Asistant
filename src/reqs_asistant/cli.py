@@ -38,7 +38,13 @@ def main(engine: AIEngine = None) -> int:
     matrix = TraceabilityMatrix(conn, repository)
 
     if engine is None:
-        engine = OllamaEngine(settings.ai_model, settings.ai_base_url, settings.ai_timeout)
+        engine = OllamaEngine(
+            settings.ai_model,
+            settings.ai_base_url,
+            settings.ai_timeout,
+            settings.ai_num_ctx,
+            settings.ai_think,
+        )
 
     try:
         if args.validate:

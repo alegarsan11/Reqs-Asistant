@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from reqs_asistant.errors import RepositoryError
@@ -78,10 +80,16 @@ def test_data_survives_reconnection(tmp_path):
 
 def test_old_database_is_migrated(tmp_path):
     old_path = tmp_path / "old.db"
-    old = connect(old_path)
-    for column in ("preconditions", "trigger", "postconditions", "acceptance_criteria",
-                   "priority", "verification_method"):
-        old.execute(f'ALTER TABLE requirements DROP COLUMN "{column}"')
+    # First schema, written by hand: DROP COLUMN needs SQLite 3.35 and Debian 11 has 3.34.
+    old = sqlite3.connect(old_path)
+    old.execute(
+        "CREATE TABLE requirements (id TEXT PRIMARY KEY, level TEXT NOT NULL, "
+        "title TEXT NOT NULL, text TEXT NOT NULL, rationale TEXT NOT NULL DEFAULT '', "
+        "parent_id TEXT, source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)"
+    )
+    old.execute("CREATE TABLE artifacts (id TEXT PRIMARY KEY, kind TEXT NOT NULL, "
+                "location TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)")
+    old.commit()
     old.close()
 
     migrated = connect(old_path)

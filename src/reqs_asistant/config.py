@@ -13,6 +13,8 @@ class Settings:
     ai_model: str = "gemma4:12b"
     ai_base_url: str = "http://localhost:11434"
     ai_timeout: float = 300.0
+    ai_num_ctx: int = 16384  # Ollama context window: prompt + answer must fit
+    ai_think: bool = False  # reasoning mode of thinking models (gemma4, qwen3...)
     db_path: Path = Path("reqs.db")
     output_dir: Path = Path("output")
     web_host: str = "127.0.0.1"
@@ -32,6 +34,8 @@ class Settings:
             ai_model=env.get("REQS_AI_MODEL", defaults.ai_model),
             ai_base_url=env.get("REQS_AI_URL", defaults.ai_base_url),
             ai_timeout=float(env.get("REQS_AI_TIMEOUT", defaults.ai_timeout)),
+            ai_num_ctx=int(env.get("REQS_AI_NUM_CTX") or defaults.ai_num_ctx),
+            ai_think=env.get("REQS_AI_THINK", "").strip().lower() in ("1", "true", "yes", "si", "sí"),
             db_path=Path(env.get("REQS_DB_PATH", defaults.db_path)),
             output_dir=Path(env.get("REQS_OUTPUT_DIR", defaults.output_dir)),
             ea_path=Path(env["REQS_EA_PATH"]) if env.get("REQS_EA_PATH") else None,

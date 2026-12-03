@@ -85,6 +85,8 @@ Variables de entorno opcionales. `run.sh` también las carga desde un archivo `.
 | `REQS_AI_MODEL` | `gemma4:12b` | Modelo de Ollama |
 | `REQS_AI_URL` | `http://localhost:11434` | Dirección de Ollama |
 | `REQS_AI_TIMEOUT` | `300` | Tiempo máximo de cada llamada al AI, en segundos |
+| `REQS_AI_NUM_CTX` | `16384` | Ventana de contexto que se pide a Ollama (entrada + respuesta). Ollama usa 4096 si no se indica |
+| `REQS_AI_THINK` | `0` | `1` activa el razonamiento de los modelos que lo tienen (gemma4, qwen3...); consume ventana |
 | `REQS_DB_PATH` | `reqs.db` | Base de datos SQLite de requisitos y trazabilidad |
 | `REQS_OUTPUT_DIR` | `output` | Carpeta de salida del comando CLI |
 | `REQS_EA_PATH` | (vacío) | Repositorio Enterprise Architect (`.qea` / `.qeax`) usado por los KPIs |
@@ -191,7 +193,12 @@ Cada requisito se valida con su padre como contexto, se guarda en el historial (
 
 ## Respuestas vacías del AI
 
-Si Ollama devuelve una respuesta vacía, el error muestra los datos reportados por Ollama (`done_reason`, tokens de entrada y salida) y pide al modelo que explique una vez más, en español, qué impide responder y qué información falta. Esa explicación es solo indicativa.
+Si Ollama devuelve una respuesta vacía, el error muestra lo que reporta Ollama (`done_reason`, tokens de entrada y salida, `num_ctx`, `think`).
+
+- `done_reason=length`: la entrada más la respuesta no caben en la ventana de contexto. Sube `REQS_AI_NUM_CTX` o deja `REQS_AI_THINK=0`. En este caso no se pregunta al modelo, porque inventaría un motivo.
+- Otra causa: se pide al modelo, una sola vez, que diga si algo de la petición es confuso. Esa respuesta es solo orientativa.
+
+Una ventana mayor ocupa más memoria (VRAM o RAM). Si el modelo no cabe, baja `REQS_AI_NUM_CTX` a `8192`, que basta para la validación.
 
 ## Solución de problemas
 

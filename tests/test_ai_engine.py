@@ -46,7 +46,8 @@ def test_ollama_engine_sends_a_deterministic_request(monkeypatch):
         "system": "sys",
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0},
+        "think": False,
+        "options": {"temperature": 0, "num_ctx": 16384},
     }
     assert captured["timeout"] == 5
 
@@ -56,7 +57,7 @@ def test_ollama_engine_sends_a_deterministic_request(monkeypatch):
     [("Falta el nombre del sistema.", "Falta el nombre del sistema."), ("", "tampoco respondió")],
 )
 def test_ollama_engine_explains_empty_responses(monkeypatch, explanation, expected):
-    answers = [{"response": "", "done_reason": "length"}, {"response": explanation}]
+    answers = [{"response": "", "done_reason": "stop"}, {"response": explanation}]
     payloads = []
 
     def fake_urlopen(request, timeout):
@@ -68,7 +69,7 @@ def test_ollama_engine_explains_empty_responses(monkeypatch, explanation, expect
         OllamaEngine(model="gemma4:12b").generate("hello", json_mode=True)
 
     assert "empty response" in str(error.value)
-    assert "done_reason=length" in str(error.value)
+    assert "done_reason=stop" in str(error.value)
     assert expected in str(error.value)
     assert len(payloads) == 2
     assert "format" not in payloads[1]
@@ -82,3 +83,24 @@ def test_ollama_engine_wraps_connection_errors(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
     with pytest.raises(AIEngineError, match="Cannot reach Ollama"):
         OllamaEngine(model="gemma4:12b").generate("hello")
+
+
+def test_full_context_window_is_reported_without_asking_the_model(monkeypatch):
+    payloads = []
+    body = {"response": "", "done_reason": "length", "thinking": "Let me think...",
+            "prompt_eval_count": 2976, "eval_count": 1120}
+
+    def fake_urlopen(request, timeout):
+        payloads.append(json.loads(request.data))
+        return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    engine = OllamaEngine(model="gemma4:12b", num_ctx=4096, think=True)
+    with pytest.raises(AIEngineError) as error:
+        engine.generate("hello", json_mode=True)
+
+    message = str(error.value)
+    assert len(payloads) == 1
+    assert payloads[0]["think"] is True and payloads[0]["options"]["num_ctx"] == 4096
+    assert "REQS_AI_NUM_CTX" in message and "REQS_AI_THINK=0" in message
+    assert "tokens de entrada=2976" in message

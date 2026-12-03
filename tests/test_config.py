@@ -25,3 +25,9 @@ def test_environment_overrides_defaults():
     assert settings.ai_timeout == 10.0
     assert settings.db_path == Path("data/r.db")
     assert settings.ai_base_url == "http://localhost:11434"
+
+
+def test_context_window_and_thinking_mode():
+    assert Settings().ai_num_ctx == 16384 and Settings().ai_think is False
+    settings = Settings.from_env({"REQS_AI_NUM_CTX": "32768", "REQS_AI_THINK": "1"})
+    assert settings.ai_num_ctx == 32768 and settings.ai_think is True

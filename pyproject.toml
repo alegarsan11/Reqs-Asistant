@@ -28,7 +28,7 @@ reqs-asistant = "reqs_asistant.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-reqs_asistant = ["templates/*.html", "static/**/*"]
+reqs_asistant = ["templates/*.html", "static/**/*", "knowledge/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

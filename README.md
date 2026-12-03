@@ -33,6 +33,9 @@ Set `PYTHON` to choose the interpreter used to create `venv/`, e.g. `PYTHON=pyth
 
 ## Usage
 
+The sidebar gives access to **Chat**, **Validate requirement**, **KPIs**, **DO-178C** (questions
+about the standard) and **Files** (the generated sandbox files). The ☰ button hides or shows it.
+
 1. Start the web interface and describe a need in the chat. The requirements are stored.
 2. Ask for the tests in the chat, or run `./run.sh --ids HLR-001`.
 3. Implement the step keywords in the generated `.resource` files.
@@ -53,6 +56,8 @@ Optional environment variables. `run.sh` also loads them from a `.env` file in t
 | `REQS_AI_TIMEOUT` | `300` | Timeout of each AI call, in seconds |
 | `REQS_DB_PATH` | `reqs.db` | SQLite database of requirements and traceability |
 | `REQS_OUTPUT_DIR` | `output` | Output folder of the command line |
+| `REQS_EA_PATH` | (empty) | Enterprise Architect repository (`.qea` / `.qeax`) used by the KPIs |
+| `REQS_STANDARD_PATH` | `standards/do-178c.txt` | Your own text copy of DO-178C (optional) |
 
 ## Robot Framework tests on request
 
@@ -81,6 +86,66 @@ literal.
 
 From the command line: `./run.sh --ids HLR-001`, or `reqs-asistant --ids HLR-001` with `venv/`
 activated (output in `output/features/`). The requirements must already be stored.
+
+## KPIs
+
+Open **KPIs** in the sidebar and choose the data source.
+
+| Source | Indicators |
+|---|---|
+| Local database (`REQS_DB_PATH`) | Number of requirements (HLR, LLR), HLRs refined by LLRs, with tests and with passing tests, requirements with acceptance criteria; breakdown by traceability status, priority and verification method |
+| Enterprise Architect (`REQS_EA_PATH`) | Number of requirements, with description, with relationships and `Approved`; breakdown by status and stereotype |
+
+Passing tests are counted only from results recorded in the local database; running `robot` by hand
+does not record them.
+
+The Enterprise Architect repository is opened read-only. Only file based SQLite repositories
+(`.qea`, `.qeax`) are supported, not `.eap` / `.eapx` files or database servers. For example, in
+`.env`:
+
+```bash
+REQS_EA_PATH=/path/to/model.qea
+```
+
+## Requirement validation
+
+In the web interface, open **Validate requirement**, paste one requirement, choose HLR or LLR and
+press **Validate**. Nothing is stored. The report is written in Spanish and gives, for each
+criterion, its DO-178C reference, why it got its status and how to improve it, plus a proposed
+wording where missing data appears as `<TBD: ...>`.
+
+| Status | Meaning |
+|---|---|
+| `CUMPLE` | The criterion is satisfied |
+| `MEJORABLE` | It is partly satisfied |
+| `FALTA` | Information is missing or the criterion is violated |
+| `NO_APLICA` | It does not concern this requirement |
+| `NO_EVALUABLE` | It cannot be judged from the text, or the model did not evaluate it |
+
+The criteria cover the review objectives of §6.3.1 (HLR) and §6.3.2 (LLR), and robustness
+(§6.4.2.2). Atomicity, mandatory wording and absence of implementation details are listed under
+conformance to standards: check them against your Software Requirements Standards. The checklist
+is a summary, not the text of the standard, and the result is indicative: it does not replace the
+formal review.
+
+## DO-178C questions
+
+Open **DO-178C** in the sidebar and ask a question. It works offline: the model receives the
+related sections of a summary written for this project
+([do178c.md](src/reqs_asistant/knowledge/do178c.md)), and the answer lists the context used.
+Nothing is stored. The answers are indicative.
+
+The standard itself is copyrighted (RTCA DO-178C / EUROCAE ED-12C) and is not included. If you
+have a licensed copy and its terms allow this use, convert it to text:
+
+```bash
+mkdir -p standards
+pdftotext -layout /path/to/DO-178C.pdf standards/do-178c.txt
+```
+
+The fragments that match the question are then added to the context. The search is by words, so
+for an English copy use the terms of the standard or section numbers. `standards/` is ignored by
+git. If `REQS_AI_URL` points to another machine, those fragments are sent to it.
 
 ## Empty AI responses
 

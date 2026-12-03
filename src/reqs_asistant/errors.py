@@ -35,3 +35,11 @@ class ChatError(ReqsAsistantError):
 
 class AgentError(ReqsAsistantError):
     """The generation agent could not produce the requested artifacts."""
+
+
+class ValidationError(ReqsAsistantError):
+    """A requirement could not be validated or the AI answer is not valid."""
+
+
+class KpiError(ReqsAsistantError):
+    """The KPIs of a data source could not be computed."""

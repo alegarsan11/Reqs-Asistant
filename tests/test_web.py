@@ -27,6 +27,41 @@ def test_chat_returns_requirements_and_files_are_viewable(web, make_engine, monk
     assert names == ["requirements.md"]
     assert "Powered" in client.get("/api/files/requirements.md").get_json()["content"]
 
+def test_validate_reviews_without_storing(web, make_engine, monkeypatch):
+    answer = {"findings": [{"criterion": "ATOMIC", "status": "CUMPLE", "why": "Uno solo"}]}
+    monkeypatch.setattr(web.validator, "_engine", make_engine(answer))
+    client = web.app.test_client()
+
+    body = client.post("/validate", json={"text": "The system shall work."}).get_json()
+
+    assert body["level"] == "HLR"
+    assert "CUMPLE" in [finding["status"] for finding in body["findings"]]
+    assert web.repository.list_all() == []
+    assert client.post("/validate", json={"text": ""}).status_code == 400
+    assert client.post("/validate", json={"text": "x", "level": "ABC"}).status_code == 400
+
+def test_ask_answers_without_storing(web, make_engine, monkeypatch):
+    monkeypatch.setattr(web.assistant, "_engine", make_engine("Cinco niveles."))
+    client = web.app.test_client()
+
+    body = client.post("/ask", json={"question": "¿Qué niveles de software hay?"}).get_json()
+
+    assert body["answer"] == "Cinco niveles."
+    assert body["sources"]
+    assert web.repository.list_all() == []
+    assert client.post("/ask", json={"question": ""}).status_code == 400
+
+def test_kpis_endpoint(web, monkeypatch):
+    monkeypatch.setattr(web, "settings", type(web.settings)())
+    client = web.app.test_client()
+
+    body = client.get("/api/kpis").get_json()
+
+    assert body["source"] == "local"
+    assert body["metrics"][0] == {"label": "Requirements", "count": 0, "total": None}
+    assert client.get("/api/kpis?source=ea").status_code == 404
+    assert client.get("/api/kpis?source=other").status_code == 400
+
 def test_files_outside_sandbox_are_not_served(web, tmp_path):
     (tmp_path / "sandbox").mkdir()
     (tmp_path / "secret.txt").write_text("secret", encoding="utf-8")

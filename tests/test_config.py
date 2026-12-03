@@ -7,6 +7,16 @@ def test_defaults_when_environment_is_empty():
     assert Settings.from_env({}) == Settings()
 
 
+def test_enterprise_architect_path_is_optional():
+    assert Settings.from_env({"REQS_EA_PATH": ""}).ea_path is None
+    assert Settings.from_env({"REQS_EA_PATH": "m.qea"}).ea_path == Path("m.qea")
+
+
+def test_standard_copy_path_can_be_changed():
+    assert Settings.from_env({"REQS_STANDARD_PATH": ""}).standard_path == Settings().standard_path
+    assert Settings.from_env({"REQS_STANDARD_PATH": "s.txt"}).standard_path == Path("s.txt")
+
+
 def test_environment_overrides_defaults():
     settings = Settings.from_env(
         {"REQS_AI_MODEL": "gemma4:27b", "REQS_AI_TIMEOUT": "10", "REQS_DB_PATH": "data/r.db"}

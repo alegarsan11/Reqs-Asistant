@@ -6,26 +6,72 @@
     <title>Reqs-Asistant</title>
     <style>
         :root {
-            --bg: #0f172a; --panel: #1e293b; --card: #273449; --line: #334155;
-            --text: #e2e8f0; --muted: #94a3b8; --accent: #6366f1;
+            --bg: #0b1a1f; --panel: #11262d; --card: #18343d; --line: #25505a;
+            --text: #e6f4f1; --muted: #93b8b4; --accent: #0f766e; --highlight: #f59e0b;
         }
         * { box-sizing: border-box; }
         body {
-            margin: 0; height: 100vh; display: flex; flex-direction: column;
+            margin: 0; height: 100vh; display: flex;
             font-family: system-ui, sans-serif; background: var(--bg); color: var(--text);
         }
-        header { padding: 14px 24px; border-bottom: 1px solid var(--line); }
-        header h1 { margin: 0; font-size: 1.2rem; }
-        header p { margin: 2px 0 0; color: var(--muted); font-size: .85rem; }
-        main {
-            flex: 1; min-height: 0; display: grid; gap: 16px; padding: 16px;
-            grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        #sidebar {
+            width: 220px; flex: none; display: flex; flex-direction: column; gap: 4px;
+            padding: 16px 12px; background: var(--panel); border-right: 1px solid var(--line);
         }
+        #sidebar strong { padding: 0 12px 16px; color: var(--highlight); }
+        #sidebar button { text-align: left; background: transparent; border-color: transparent; }
+        #sidebar button:hover { background: var(--card); }
+        #sidebar button.active { background: var(--accent); }
+        body.nav-hidden #sidebar { display: none; }
+        .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        header {
+            height: 57px; flex: none; display: flex; align-items: center; gap: 14px;
+            padding: 0 16px; border-bottom: 2px solid var(--highlight);
+        }
+        header h1 { margin: 0; font-size: 1.05rem; }
+        main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px; }
+        main > section { width: 100%; max-width: 1100px; margin: 0 auto; }
+        .cards {
+            display: grid; gap: 12px; margin-bottom: 12px;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        }
+        .kpi { padding: 14px; background: var(--card); border-radius: 10px; }
+        .kpi span { display: block; color: var(--muted); font-size: .8rem; }
+        .kpi b { display: block; margin: 4px 0; font-size: 1.6rem; }
+        .donut {
+            width: 96px; height: 96px; margin: 8px auto; border-radius: 50%;
+            display: grid; place-items: center; font-size: 1.2rem; font-weight: 700;
+            background:
+                radial-gradient(closest-side, var(--card) 68%, transparent 70%),
+                conic-gradient(var(--highlight) calc(var(--percent) * 1%), var(--line) 0);
+        }
+        .track { display: flex; height: 8px; margin-top: 4px; overflow: hidden; background: var(--line); border-radius: 99px; }
+        .fill { background: linear-gradient(90deg, var(--accent), #2dd4bf); }
+        .status-bar { flex: none; height: 14px; margin: 0 0 12px; }
+        .status-bar .CUMPLE { background: #4ade80; }
+        .status-bar .MEJORABLE { background: #facc15; }
+        .status-bar .FALTA { background: #f87171; }
+        .status-bar .NO_APLICA { background: #64748b; }
+        .status-bar .NO_EVALUABLE { background: var(--muted); }
+        .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
+        .flow li { padding: 8px 12px; background: var(--card); border: 1px solid var(--accent); border-radius: 10px; font-size: .85rem; }
+        .flow li + li::before { content: '→ '; color: var(--highlight); }
+        .note { margin: 0 0 12px; color: var(--muted); font-size: .8rem; }
+        .kpi p { display: flex; justify-content: space-between; margin: 6px 0 0; font-size: .85rem; }
         section {
             display: flex; flex-direction: column; min-height: 0; padding: 16px;
             background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
         }
         h2 { margin: 0; font-size: .95rem; }
+        [hidden] { display: none !important; }
+        .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+        form.column { flex-direction: column; margin: 0 0 12px; }
+        form.column textarea { flex: none; }
+        select { padding: 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+        .req.CUMPLE { border-left-color: #4ade80; }
+        .req.MEJORABLE { border-left-color: #facc15; }
+        .req.FALTA { border-left-color: #f87171; }
+        .req.NO_APLICA, .req.NO_EVALUABLE { border-left-color: var(--muted); }
         .scroll { flex: 1; min-height: 0; overflow: auto; }
         .msg { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--card); white-space: pre-wrap; }
         .msg.user { margin-left: 20%; background: var(--accent); }
@@ -54,20 +100,29 @@
             background: var(--bg); border-radius: 10px;
         }
         @media (max-width: 800px) {
-            body { height: auto; }
-            main { grid-template-columns: 1fr; }
-            section { height: 80vh; }
+            #sidebar { position: fixed; top: 57px; bottom: 0; left: 0; z-index: 10; }
+            main { padding: 8px; }
         }
     </style>
 </head>
 <body>
+    <nav id="sidebar" aria-label="Main">
+        <strong>Reqs-Asistant</strong>
+        <button id="tab-chat" class="active" type="button">Chat</button>
+        <button id="tab-validate" type="button">Validate requirement</button>
+        <button id="tab-kpis" type="button">KPIs</button>
+        <button id="tab-standard" type="button">DO-178C</button>
+        <button id="tab-files" type="button">Files</button>
+    </nav>
+
+    <div class="content">
     <header>
-        <h1>🤖 Reqs-Asistant</h1>
-        <p>Requirements elicitation with a local AI model. Review every generated requirement.</p>
+        <button id="menu" type="button" aria-label="Toggle navigation" aria-controls="sidebar">☰</button>
+        <h1 id="title">Chat</h1>
     </header>
 
     <main>
-        <section>
+            <section id="chat-panel" class="panel">
             <div id="chat" class="scroll">
                 <div class="msg">Describe a stakeholder need and I will turn it into formatted requirements.</div>
             </div>
@@ -75,17 +130,55 @@
                 <textarea id="input" rows="3" placeholder="Enter to send, Shift+Enter for a new line"></textarea>
                 <button id="send" class="primary" type="submit">Send</button>
             </form>
-        </section>
-
-        <section>
-            <div class="bar">
-                <h2>Sandbox files</h2>
-                <button id="refresh" type="button">Refresh</button>
-            </div>
-            <div id="file-list"></div>
-            <div class="scroll"><pre id="viewer">Select a file to preview it.</pre></div>
-        </section>
+            </section>
+            <section id="validate-panel" class="panel" hidden>
+                <form id="validate-form" class="column">
+                    <textarea id="validate-input" rows="6" placeholder="Paste one requirement"></textarea>
+                    <div class="bar">
+                        <select id="validate-level" aria-label="Requirement level">
+                            <option value="HLR">HLR</option>
+                            <option value="LLR">LLR</option>
+                        </select>
+                        <button id="validate-send" class="primary" type="submit">Validate</button>
+                    </div>
+                </form>
+                <div id="report" class="scroll"></div>
+            </section>
+            <section id="kpis-panel" class="panel" hidden>
+                <div class="bar">
+                    <select id="kpi-source" aria-label="Data source">
+                        <option value="local">Local database</option>
+                        <option value="ea">Enterprise Architect</option>
+                    </select>
+                    <button id="kpi-refresh" type="button">Refresh</button>
+                </div>
+                <div id="kpi-content" class="scroll"></div>
+            </section>
+            <section id="standard-panel" class="panel" hidden>
+                <ol class="flow" aria-label="DO-178C development flow">
+                    <li>System requirements</li>
+                    <li>HLR</li>
+                    <li>LLR + architecture</li>
+                    <li>Source code</li>
+                    <li>Executable object code</li>
+                </ol>
+                <p class="note">Requirements-based tests and traceability verify these levels. Answers are indicative: check them against the official standard.</p>
+                <div id="answers" class="scroll"></div>
+                <form id="ask-form">
+                    <textarea id="ask-input" rows="3" placeholder="Ask about DO-178C"></textarea>
+                    <button id="ask-send" class="primary" type="submit">Ask</button>
+                </form>
+            </section>
+            <section id="files-panel" class="panel" hidden>
+                <div class="bar">
+                    <h2>Sandbox files</h2>
+                    <button id="refresh" type="button">Refresh</button>
+                </div>
+                <div id="file-list"></div>
+                <div class="scroll"><pre id="viewer">Select a file to preview it.</pre></div>
+            </section>
     </main>
+    </div>
 
     <script>
         const $ = (id) => document.getElementById(id);
@@ -201,7 +294,178 @@
                 $('form').requestSubmit();
             }
         });
+        const views = {
+            chat: 'Chat', validate: 'Validate requirement', kpis: 'KPIs', standard: 'DO-178C',
+            files: 'Files',
+        };
+        const narrow = window.matchMedia('(max-width: 800px)');
+
+        function setNavHidden(hidden) {
+            document.body.classList.toggle('nav-hidden', hidden);
+            $('menu').setAttribute('aria-expanded', String(!hidden));
+        }
+
+        function showTab(name) {
+            for (const tab of Object.keys(views)) {
+                $(`${tab}-panel`).hidden = tab !== name;
+                $(`tab-${tab}`).classList.toggle('active', tab === name);
+            }
+            $('title').textContent = views[name];
+            if (narrow.matches) setNavHidden(true);
+            if (name === 'kpis') loadKpis();
+            if (name === 'files') loadFiles();
+        }
+
+        function metricCard(metric) {
+            const card = el('article', '', 'kpi');
+            card.appendChild(el('span', metric.label));
+            if (metric.total === null) {
+                card.appendChild(el('b', String(metric.count)));
+                return card;
+            }
+            const percent = metric.total ? Math.round(100 * metric.count / metric.total) : 0;
+            const donut = el('div', metric.total ? `${percent}%` : '—', 'donut');
+            donut.style.setProperty('--percent', percent);
+            card.appendChild(donut);
+            card.appendChild(el('span', `${metric.count} of ${metric.total}`));
+            return card;
+        }
+
+        function breakdownCard(breakdown) {
+            const card = el('article', '', 'kpi');
+            card.appendChild(el('span', breakdown.label));
+            const entries = Object.entries(breakdown.items);
+            if (!entries.length) card.appendChild(el('p', 'No data'));
+            for (const [name, count] of entries) {
+                const line = el('p');
+                line.append(el('span', name), el('span', String(count)));
+                const largest = Math.max(1, ...entries.map((entry) => entry[1]));
+                const fill = el('div', '', 'fill');
+                fill.style.width = `${100 * count / largest}%`;
+                const track = el('div', '', 'track');
+                track.appendChild(fill);
+                card.append(line, track);
+            }
+            return card;
+        }
+
+        async function loadKpis() {
+            const source = $('kpi-source').value;
+            $('kpi-content').replaceChildren(el('div', 'Loading…', 'msg'));
+            try {
+                const data = await getJson(`/api/kpis?source=${encodeURIComponent(source)}`);
+                if (source !== $('kpi-source').value) return;
+                const metrics = el('div', '', 'cards');
+                metrics.append(...data.metrics.map(metricCard));
+                const breakdowns = el('div', '', 'cards');
+                breakdowns.append(...data.breakdowns.map(breakdownCard));
+                $('kpi-content').replaceChildren(metrics, breakdowns);
+            } catch (error) {
+                if (source !== $('kpi-source').value) return;
+                $('kpi-content').replaceChildren(el('div', `Error: ${error.message}`, 'msg error'));
+            }
+        }
+
+        function findingCard(finding) {
+            const card = el('article', '', `req ${finding.status}`);
+            card.appendChild(el('h3', finding.name));
+            card.appendChild(el('span', finding.status, 'badge'));
+            card.appendChild(el('span', finding.reference, 'badge'));
+            for (const [label, value] of [['Why', finding.why], ['Suggestion', finding.suggestion]]) {
+                if (!value) continue;
+                card.appendChild(el('h4', label));
+                card.appendChild(el('p', value));
+            }
+            return card;
+        }
+
+        function renderReport(data) {
+            // Findings that need work go first.
+            const order = ['FALTA', 'MEJORABLE', 'NO_EVALUABLE', 'CUMPLE', 'NO_APLICA'];
+            const findings = [...data.findings].sort(
+                (a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+            const summary = order
+                .map((status) => `${status}: ${findings.filter((f) => f.status === status).length}`)
+                .join(' · ');
+            const nodes = [el('div', `${summary}\nIndicative result: review it against the standard.`, 'msg')];
+            if (data.proposed_text) nodes.push(el('div', `Proposed wording:\n${data.proposed_text}`, 'msg'));
+            const chart = el('div', '', 'track status-bar');
+            chart.setAttribute('role', 'img');
+            chart.setAttribute('aria-label', summary);
+            for (const status of order) {
+                const part = el('div', '', status);
+                part.style.flexGrow = findings.filter((f) => f.status === status).length;
+                part.title = status;
+                chart.appendChild(part);
+            }
+            $('report').replaceChildren(chart, ...nodes, ...findings.map(findingCard));
+        }
+
+        $('ask-form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const question = $('ask-input').value.trim();
+            if (!question || $('ask-send').disabled) return;
+            const add = (node) => {
+                $('answers').appendChild(node);
+                $('answers').scrollTop = $('answers').scrollHeight;
+                return node;
+            };
+            add(el('div', question, 'msg user'));
+            $('ask-input').value = '';
+            $('ask-send').disabled = true;
+            const thinking = add(el('div', 'Thinking…', 'msg'));
+            try {
+                const data = await getJson('/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question }),
+                });
+                const origin = data.uses_local_copy ? 'summary and local copy' : 'summary only';
+                add(el('div', `${data.answer}\n\nContext (${origin}): ${data.sources.join(' | ')}`, 'msg'));
+            } catch (error) {
+                add(el('div', `Error: ${error.message}`, 'msg error'));
+            } finally {
+                thinking.remove();
+                $('ask-send').disabled = false;
+            }
+        });
+
+        $('ask-input').addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                $('ask-form').requestSubmit();
+            }
+        });
+
+        $('validate-form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const text = $('validate-input').value.trim();
+            if (!text || $('validate-send').disabled) return;
+            $('validate-send').disabled = true;
+            $('report').replaceChildren(el('div', 'Reviewing…', 'msg'));
+            try {
+                renderReport(await getJson('/validate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text, level: $('validate-level').value }),
+                }));
+            } catch (error) {
+                $('report').replaceChildren(el('div', `Error: ${error.message}`, 'msg error'));
+            } finally {
+                $('validate-send').disabled = false;
+            }
+        });
+
+        for (const name of Object.keys(views)) $(`tab-${name}`).onclick = () => showTab(name);
+        $('menu').onclick = () => {
+            const hidden = !document.body.classList.contains('nav-hidden');
+            setNavHidden(hidden);
+            if (!narrow.matches) localStorage.setItem('navHidden', hidden ? '1' : '0');
+        };
+        $('kpi-source').onchange = loadKpis;
+        $('kpi-refresh').onclick = loadKpis;
         $('refresh').onclick = loadFiles;
+        setNavHidden(narrow.matches || localStorage.getItem('navHidden') === '1');
         loadFiles();
     </script>
 </body>

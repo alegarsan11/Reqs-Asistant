@@ -1,4 +1,4 @@
-"""Prompts sent to the AI engine. Every answer is requested as JSON so it can be validated."""
+"""Prompts sent to the AI engine. Structured answers are requested as JSON to validate them."""
 
 from __future__ import annotations
 
@@ -44,6 +44,36 @@ SYSTEM_INTENT_CLASSIFIER = (
 
 _INTENT_SHAPE = '{"wants_tests": true|false, "need_text": "<text copied from the message>"}'
 
+SYSTEM_REQUIREMENTS_REVIEWER = (
+    "You are an independent reviewer of airborne software requirements under DO-178C. "
+    "Judge only the text you are given against the checklist you are given. Never invent "
+    "values, features, parent requirements or clauses of the standard. Answer only with JSON."
+)
+
+_VALIDATION_SHAPE = (
+    '{"findings": [{"criterion": "<criterion id>", '
+    '"status": "CUMPLE|MEJORABLE|FALTA|NO_APLICA|NO_EVALUABLE", '
+    '"why": "<reason, in Spanish>", "suggestion": "<how to fix it, in Spanish>"}], '
+    '"proposed_text": "<improved requirement>"}'
+)
+
+
+def validation_prompt(text: str, level: str, checklist: str) -> str:
+    return (
+        f"Review the {level} requirement below against every criterion of the checklist.\n"
+        "Status: CUMPLE if it is satisfied, MEJORABLE if it is partly satisfied, FALTA if "
+        "required information is missing or the criterion is violated, NO_APLICA if it does "
+        "not concern this requirement, NO_EVALUABLE if judging it needs information that is "
+        "not in the text (such as parent requirements).\n"
+        "In why, quote the words of the requirement that justify the status. Leave suggestion "
+        "empty for CUMPLE and NO_APLICA. Write why and suggestion in Spanish.\n"
+        "proposed_text rewrites the requirement in its original language, writing "
+        "<TBD: what is missing> instead of any value that is not in the text.\n\n"
+        f"Checklist:\n{checklist}\n\n"
+        f"Return JSON with exactly this shape: {_VALIDATION_SHAPE}\n\n"
+        f'Requirement:\n"""\n{text.strip()}\n"""'
+    )
+
 
 def intent_prompt(message: str) -> str:
     return (
@@ -59,6 +89,19 @@ def intent_prompt(message: str) -> str:
         f"Return JSON with exactly this shape: {_INTENT_SHAPE}\n\n"
         f'Message:\n"""\n{message.strip()}\n"""'
     )
+
+
+SYSTEM_STANDARD_EXPERT = (
+    "You answer questions about DO-178C using the excerpts you are given. Some are a summary "
+    "and others come from the user's local copy of the standard; prefer the local copy if they "
+    "differ. Cite the section of what you state. If the excerpts do not contain the answer, say "
+    "so. Never invent clauses, objectives or figures. Answer in the language of the question, "
+    "in plain text."
+)
+
+
+def standard_prompt(question: str, excerpts: str) -> str:
+    return f'Excerpts:\n"""\n{excerpts}\n"""\n\nQuestion:\n"""\n{question.strip()}\n"""'
 
 
 def hlr_prompt(source_text: str) -> str:

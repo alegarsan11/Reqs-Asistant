@@ -21,6 +21,8 @@ class Settings:
     agent_timeout: float = 600.0
     opencode_command: str = "opencode"
     opencode_model: str = ""
+    ea_path: Path | None = None  # Enterprise Architect repository (.qea / .qeax)
+    standard_path: Path = Path("standards/do-178c.txt")  # user's own copy, optional
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -32,4 +34,6 @@ class Settings:
             ai_timeout=float(env.get("REQS_AI_TIMEOUT", defaults.ai_timeout)),
             db_path=Path(env.get("REQS_DB_PATH", defaults.db_path)),
             output_dir=Path(env.get("REQS_OUTPUT_DIR", defaults.output_dir)),
+            ea_path=Path(env["REQS_EA_PATH"]) if env.get("REQS_EA_PATH") else None,
+            standard_path=Path(env.get("REQS_STANDARD_PATH") or defaults.standard_path),
         )
